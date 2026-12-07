@@ -1,0 +1,10 @@
+.git
+.venv
+node_modules
+.claude
+.serena
+db.sqlite3*
+_capturas_itaipu
+docs
+__pycache__
+*.pyc
