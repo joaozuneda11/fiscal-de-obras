@@ -19,7 +19,7 @@
 {% if not obra.ativa_na_fonte %}
 <c-ui.alert variant="error" title="Esta obra saiu da base do Obrasgov.br">O registro é mantido aqui para auditoria, com os dados da última vez em que apareceu na fonte.</c-ui.alert>
 {% endif %}
-<div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
+<div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
   <div class="space-y-6">
     <c-cartao titulo="Prazo e execução">
       <c-slot name="selo"><c-selo fonte="obrasgov" :data="obra.sincronizacao.data_dados" /></c-slot>
