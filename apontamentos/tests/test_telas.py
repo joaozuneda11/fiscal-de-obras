@@ -84,6 +84,11 @@ class TelasTest(TestCase):
         self.assertNotContains(r, "https://exemplo.gov.br/4")
         self.assertEqual(self.client.get(reverse("apontamentos:municipio", args=[1])).status_code, 404)
 
+    def test_ver_em_lista_do_painel_leva_o_codigo_sem_separador(self):
+        # Com USE_THOUSAND_SEPARATOR, {{ municipio.pk }} saía 4.119.152 e a lista ignorava o filtro.
+        r = self.client.get(reverse("apontamentos:municipio", args=[4119152]), {"fonte": "tcepr"})
+        self.assertRegex(r.content.decode(), r'href="/apontamentos/lista/\?municipio=4119152&(amp;)?fonte=tcepr"')
+
     def test_lista_agrupa_por_municipio_e_mostra_sem_municipio(self):
         r = self.client.get(reverse("apontamentos:lista"))
         self.assertContains(r, "Cita a Itaipu")
