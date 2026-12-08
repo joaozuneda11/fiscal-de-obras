@@ -89,6 +89,11 @@ class TelasTest(TestCase):
         r = self.client.get(reverse("apontamentos:municipio", args=[4119152]), {"fonte": "tcepr"})
         self.assertRegex(r.content.decode(), r'href="/apontamentos/lista/\?municipio=4119152&(amp;)?fonte=tcepr"')
 
+    def test_painel_com_rolagem_e_bloco_de_contencao(self):
+        # Sem position, os .sr-only (absolutos) do painel escapam da rolagem e esticam a página.
+        r = self.client.get(reverse("apontamentos:mapa"))
+        self.assertRegex(r.content.decode(), r'id="painel-municipio" class="relative [^"]*overflow-y-auto')
+
     def test_lista_agrupa_por_municipio_e_mostra_sem_municipio(self):
         r = self.client.get(reverse("apontamentos:lista"))
         self.assertContains(r, "Cita a Itaipu")
