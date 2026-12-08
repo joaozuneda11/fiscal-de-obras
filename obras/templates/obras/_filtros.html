@@ -1,4 +1,4 @@
-{# Barra de filtros (GET). Parâmetros: alvo (id do contêiner trocado pelo HTMX), acao (URL). #}
+{% load static %}{# Barra de filtros (GET). Parâmetros: alvo (id do contêiner trocado pelo HTMX), acao (URL). #}
 {# Linha principal com 4 filtros; pesquisa e demais em "Mais filtros" (details nativo, sem JS). #}
 <form id="filtros-obras" method="get" action="{{ acao }}" role="search" aria-label="Filtrar obras"
       hx-get="{{ acao }}" hx-target="#{{ alvo }}" hx-swap="outerHTML" hx-push-url="true" hx-trigger="change, submit" hx-indicator="#{{ alvo }}, #mapa-obras"
@@ -27,4 +27,7 @@
     {# Só sem JavaScript: com HTMX, cada mudança já filtra. #}
     <noscript><button type="submit" class="rounded-button border border-ink-300 bg-white px-3 py-1.5 text-sm font-medium">Filtrar</button></noscript>
   </div>
+  {# Preenchido por filtros.js quando a troca falha; os resultados de antes continuam na tela. #}
+  <p id="filtros-obras-erro" role="alert" class="rounded-control border border-ink-200 bg-ink-50 px-3 py-2 text-sm text-ink-800" hidden></p>
 </form>
+<script src="{% static 'obras/js/filtros.js' %}" defer></script>

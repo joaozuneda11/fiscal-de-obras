@@ -202,3 +202,10 @@ class TelasTest(TestCase):
         # A cópia do <body> levava o DOM do mapa sem a instância do MapLibre; o Voltar recarrega a URL.
         r = self.client.get(reverse("obras:mapa"))
         self.assertContains(r, '"historyCacheSize":0,"refreshOnHistoryMiss":true')
+
+    def test_filtros_tem_aviso_de_falha_ao_atualizar(self):
+        # filtros.js escreve o aviso quando a troca htmx falha (erro, rede ou resposta sem o alvo).
+        for nome in ("obras:mapa", "obras:lista"):
+            r = self.client.get(reverse(nome))
+            self.assertRegex(r.content.decode(), r'<p id="filtros-obras-erro" role="alert"[^>]*hidden')
+            self.assertContains(r, "obras/js/filtros.js")
