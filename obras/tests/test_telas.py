@@ -175,3 +175,25 @@ class TelasTest(TestCase):
         self.assertContains(r, 'x-data="fiscalSelect"')
         # Sem JS, o select nativo continua no formulário com o valor certo.
         self.assertContains(r, '<option value="4106902" selected>Curitiba</option>', html=False)
+
+    def test_restauracao_do_historico_recebe_a_pagina_inteira(self):
+        # O htmx 2 manda HX-Request também ao restaurar o histórico; aí a resposta vira o <body> inteiro.
+        for nome in ("obras:mapa", "obras:lista"):
+            r = self.client.get(
+                reverse(nome), {"categoria": "parada"},
+                headers={"HX-Request": "true", "HX-History-Restore-Request": "true"},
+            )
+            self.assertContains(r, "<html")
+            self.assertContains(r, 'id="filtros-obras"')
+
+    def test_parcial_htmx_continua_parcial(self):
+        for nome in ("obras:mapa", "obras:lista"):
+            r = self.client.get(reverse(nome), {"categoria": "parada"}, headers={"HX-Request": "true"})
+            self.assertNotContains(r, "<html")
+
+    def test_resposta_varia_com_hx_request(self):
+        # A mesma URL devolve página ou parcial: o cache do navegador precisa separar as duas.
+        for nome in ("obras:mapa", "obras:lista"):
+            for cabecalhos in ({}, {"HX-Request": "true"}):
+                r = self.client.get(reverse(nome), headers=cabecalhos)
+                self.assertIn("HX-Request", r.get("Vary", ""))

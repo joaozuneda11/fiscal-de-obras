@@ -5,6 +5,7 @@ from django.core.paginator import Paginator
 from django.db.models import Avg, Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
+from django.utils.cache import patch_vary_headers
 
 from . import indicios
 from . import mapa as mapa_dados
@@ -13,6 +14,19 @@ from .models import CasoVerificado, Empenho, Obra, Sincronizacao, SincronizacaoG
 from .sync.gastos import CATEGORIAS_FOCO
 
 POR_PAGINA = (20, 50, 100)
+
+
+def _pede_parcial(request):
+    """Troca htmx pede só os resultados; a restauração do histórico (que o htmx 2 também marca
+    com HX-Request) precisa da página inteira, porque a resposta vira o <body>."""
+    return bool(request.headers.get("HX-Request")) and not request.headers.get("HX-History-Restore-Request")
+
+
+def _render_htmx(request, template, contexto):
+    # A mesma URL devolve página ou parcial: sem o Vary, o cache do navegador serve um no lugar do outro.
+    resposta = render(request, template, contexto)
+    patch_vary_headers(resposta, ("HX-Request",))
+    return resposta
 
 
 def _contexto_filtros(request, form, url_limpar):
@@ -93,7 +107,7 @@ def mapa(request):
     ).count()
 
     dados_mapa, ranking = mapa_dados.montar(qs, form.valores().get("municipio"), lambda **t: _url_com(request, **t))
-    parcial = bool(request.headers.get("HX-Request"))
+    parcial = _pede_parcial(request)
     contexto = {
         **_contexto_filtros(request, form, reverse("obras:mapa")),
         "ind": ind,
@@ -112,7 +126,7 @@ def mapa(request):
         "url_lista": reverse("obras:lista") + ("?" + request.GET.urlencode() if request.GET else ""),
     }
     template = "obras/_mapa_resultados.html" if parcial else "obras/mapa.html"
-    return render(request, template, contexto)
+    return _render_htmx(request, template, contexto)
 
 
 def resumo(request, id_projeto):
@@ -153,8 +167,8 @@ def lista(request):
         "sinc": _ultima_sincronizacao(),
         "url_mapa": reverse("obras:mapa") + ("?" + request.GET.urlencode() if request.GET else ""),
     }
-    template = "obras/_lista_resultados.html" if request.headers.get("HX-Request") else "obras/lista.html"
-    return render(request, template, contexto)
+    template = "obras/_lista_resultados.html" if _pede_parcial(request) else "obras/lista.html"
+    return _render_htmx(request, template, contexto)
 
 
 def _data_mais_antiga(datas):
