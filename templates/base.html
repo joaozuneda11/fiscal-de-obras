@@ -8,7 +8,8 @@
   <link rel="icon" href="{% static 'obras/img/favicon.svg' %}" type="image/svg+xml">
   <link rel="stylesheet" href="{% static 'obras/css/app.css' %}">
   {# htmx 2: troca o conteúdo também em 422 (erro de validação). #}
-  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true,"error":false},{"code":"[45]..","swap":false,"error":true}],"defaultFocusScroll":true}'>
+  {# Histórico: sem cópia do <body> no sessionStorage; o Voltar recarrega a URL inteira. A cópia levava o DOM do mapa sem a instância do MapLibre e os clones do x-for do Alpine. #}
+  <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true,"error":false},{"code":"[45]..","swap":false,"error":true}],"defaultFocusScroll":true,"historyCacheSize":0,"refreshOnHistoryMiss":true}'>
   {% block extra_head %}{% endblock %}
   <script src="{% static 'obras/vendor/htmx/htmx-2.0.11.min.js' %}" defer></script>
   {# Ordem: kit e plugins antes do Alpine, que inicia ao carregar. #}

@@ -197,3 +197,8 @@ class TelasTest(TestCase):
             for cabecalhos in ({}, {"HX-Request": "true"}):
                 r = self.client.get(reverse(nome), headers=cabecalhos)
                 self.assertIn("HX-Request", r.get("Vary", ""))
+
+    def test_historico_do_htmx_nao_guarda_copia_do_body(self):
+        # A cópia do <body> levava o DOM do mapa sem a instância do MapLibre; o Voltar recarrega a URL.
+        r = self.client.get(reverse("obras:mapa"))
+        self.assertContains(r, '"historyCacheSize":0,"refreshOnHistoryMiss":true')
