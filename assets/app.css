@@ -10,6 +10,8 @@
 @source "../obras/templatetags";
 @source "../apontamentos/templates";
 @source "../itaipu/templates";
+/* Os relatórios em docs/ citam classes como sugestão: não entram no CSS. */
+@source not "../docs/**/*.md";
 
 /* Sem modo escuro no protótipo: a classe .dark nunca é aplicada. */
 
