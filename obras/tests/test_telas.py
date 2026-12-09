@@ -1,7 +1,8 @@
 from datetime import date
 
-from django.test import TestCase
+from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
+from django.views.defaults import server_error
 
 from obras.models import CasoVerificado, Municipio, Obra
 from obras.sync.servico import sincronizar
@@ -228,3 +229,22 @@ class TelasTest(TestCase):
             # Na página inteira, o mesmo botão sem OOB.
             r = self.client.get(reverse(nome), {"categoria": "atrasada"})
             self.assertRegex(r.content.decode(), rf'<span id="{id_botao}" class="contents">\s*<a[^>]*href="{destino}\?categoria=atrasada"')
+
+
+@override_settings(DEBUG=False)
+class PaginasDeErroTest(TestCase):
+    def test_404_proprio_em_portugues_com_menu(self):
+        r = self.client.get("/caminho-que-nao-existe/")
+        self.assertEqual(r.status_code, 404)
+        self.assertContains(r, '<html lang="pt-BR">', status_code=404)
+        self.assertContains(r, "Página não encontrada", status_code=404)
+        self.assertContains(r, 'aria-label="Menu principal"', status_code=404)
+        self.assertContains(r, f'href="{reverse("obras:mapa")}"', status_code=404)
+
+    def test_500_proprio_em_portugues_sem_depender_de_contexto(self):
+        r = server_error(RequestFactory().get("/"))
+        self.assertEqual(r.status_code, 500)
+        html = r.content.decode()
+        self.assertIn('<html lang="pt-BR">', html)
+        self.assertIn("Erro no servidor", html)
+        self.assertIn('href="/"', html)

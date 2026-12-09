@@ -1,0 +1,24 @@
+<!doctype html>
+{# Autônomo: o Django renderiza o 500 sem contexto, e o erro pode estar no próprio banco ou nos templates. #}
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Erro no servidor · Fiscal de Obras</title>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #27272a; background: #fafafa; }
+    main { max-width: 36rem; margin: 0 auto; padding: 4rem 1.5rem; }
+    h1 { margin: 0 0 .75rem; font-size: 1.75rem; color: #18181b; }
+    p { line-height: 1.5; color: #52525b; }
+    a { color: #18181b; font-weight: 600; text-underline-offset: 2px; }
+    a:focus-visible { outline: 2px solid #18181b; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Erro no servidor</h1>
+  <p>Não foi possível montar esta página agora. Tente de novo em alguns minutos.</p>
+  <p><a href="/">Ir para o início</a></p>
+</main>
+</body>
+</html>
