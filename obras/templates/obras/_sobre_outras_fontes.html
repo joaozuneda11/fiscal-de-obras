@@ -1,0 +1,79 @@
+{# Fontes fora do Obrasgov.br: tribunais de contas (app apontamentos) e PDFs da Itaipu (app itaipu). #}
+{# Contexto: coletas_tribunais = {"tcepr": Coleta|None, "tcu": Coleta|None}; coleta_itaipu = Coleta|None. #}
+{% with t=coletas_tribunais.tcepr u=coletas_tribunais.tcu %}
+<c-cartao titulo="TCE-PR: obras paralisadas (PIT)">
+  <c-slot name="selo"><span class="inline-flex items-center gap-1 text-xs text-ink-500"><c-icone nome="info" class="size-3.5 shrink-0" />Informado pelo município</span></c-slot>
+  <div class="space-y-3 text-sm text-ink-700">
+    <p>O <strong class="text-ink-900">Portal Informação para Todos (PIT)</strong>, do Tribunal de Contas do Estado do Paraná, é público e sem chave, mas só em páginas HTML.</p>
+    <p><strong class="text-ink-900">O que o site usa.</strong> As obras paralisadas declaradas ao PIT com recurso federal: entram as que citam "Federal" na coluna Fonte de Recurso, não só as de recurso exclusivamente federal. Paralisadas só com recurso municipal ou estadual ficam de fora. Só entram apontamentos com uma ponta federal, porque o requerimento de informação (art. 50, §2º da Constituição) é dirigido a ministro de Estado. Cada obra aparece nos apontamentos com o link da ficha no PIT e é marcada à parte quando cita a Itaipu (o TCE-PR classifica esse dinheiro como federal).</p>
+    <div class="space-y-1.5">
+      <p><strong class="text-ink-900">O que o dado não diz.</strong></p>
+      <ul class="list-disc space-y-1.5 pl-5">
+        <li>O dado é declaratório: informado pelo próprio município ao Tribunal.</li>
+        <li>O PIT não informa o local da obra: o ponto fica na sede do município.</li>
+        <li>"Cita a Itaipu" é busca no texto da obra e do convênio; nomes de municípios com "Itaipu" não contam. Muitas vezes a menção só aparece na aba Convênio da obra, não na ficha principal.</li>
+        <li>Os apontamentos não são pareados com as obras do Obrasgov.br.</li>
+        <li>Obra que sai da lista do PIT (pode ter sido retomada) fica marcada com a data, nunca apagada.</li>
+        <li>A coleta não entra na atualização diária automática. A ficha de cada obra é relida quando a cópia tem mais de 7 dias.</li>
+      </ul>
+    </div>
+    <dl class="grid gap-3 border-t border-ink-100 pt-3 sm:grid-cols-3">
+      <div><dt class="text-ink-500">Última coleta</dt><dd class="font-medium text-ink-900">{% if t %}{{ t.concluida_em|date:"d/m/Y H:i" }}{% else %}Ainda não coletado{% endif %}</dd></div>
+      <div><dt class="text-ink-500">No site</dt><dd><a href="{% url 'apontamentos:mapa' %}?fonte=tcepr" class="font-medium text-ink-900 underline underline-offset-2">Apontamentos do TCE-PR</a></dd></div>
+      <div><dt class="text-ink-500">Fonte original</dt><dd><a href="https://pit.tce.pr.gov.br/" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-medium text-ink-900 underline underline-offset-2">pit.tce.pr.gov.br<c-icone nome="external-link" class="size-3.5" /><span class="sr-only"> (abre em nova aba)</span></a></dd></div>
+    </dl>
+  </div>
+</c-cartao>
+<c-cartao titulo="TCU: contas irregulares e inidôneas">
+  <c-slot name="selo"><span class="inline-flex items-center gap-1 text-xs text-ink-500"><c-icone nome="info" class="size-3.5 shrink-0" />Listas de responsáveis do TCU</span></c-slot>
+  <div class="space-y-3 text-sm text-ink-700">
+    <p>O <strong class="text-ink-900">Tribunal de Contas da União</strong> publica listas de responsáveis. O site usa duas: <strong class="text-ink-900">contas julgadas irregulares</strong> (empresa ou entidade com contas julgadas irregulares pelo TCU) e <strong class="text-ink-900">inidôneos</strong> (empresa proibida de licitar com a União).</p>
+    <p><strong class="text-ink-900">O que o site usa.</strong> Só os registros do Paraná com CNPJ, situados pelo município que a própria lista informa. Cada apontamento traz o link do acompanhamento do processo no TCU e, quando há, o do acórdão. A data mostrada é a do trânsito em julgado.</p>
+    <div class="space-y-1.5">
+      <p><strong class="text-ink-900">O que o dado não diz.</strong></p>
+      <ul class="list-disc space-y-1.5 pl-5">
+        <li>Pessoas físicas (CPF) não são gravadas. Por isso a lista de inabilitados, que no Paraná só tem CPF, fica de fora.</li>
+        <li>Registro sem município reconhecido não entra no mapa: fica só na lista.</li>
+        <li>Os apontamentos não são pareados com as obras do Obrasgov.br.</li>
+        <li>Registro que sai da lista (por exemplo, sanção vencida) fica marcado com a data, nunca apagado.</li>
+        <li>A coleta não entra na atualização diária automática.</li>
+      </ul>
+    </div>
+    <dl class="grid gap-3 border-t border-ink-100 pt-3 sm:grid-cols-3">
+      <div><dt class="text-ink-500">Última coleta</dt><dd class="font-medium text-ink-900">{% if u %}{{ u.concluida_em|date:"d/m/Y H:i" }}{% else %}Ainda não coletado{% endif %}</dd></div>
+      <div><dt class="text-ink-500">No site</dt><dd><a href="{% url 'apontamentos:mapa' %}?fonte=tcu" class="font-medium text-ink-900 underline underline-offset-2">Apontamentos do TCU</a></dd></div>
+      <div><dt class="text-ink-500">Fonte original</dt><dd><a href="https://certidoes.apps.tcu.gov.br/" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-medium text-ink-900 underline underline-offset-2">Plataforma de Certidões do TCU<c-icone nome="external-link" class="size-3.5" /><span class="sr-only"> (abre em nova aba)</span></a></dd></div>
+    </dl>
+  </div>
+</c-cartao>
+<p class="text-sm text-ink-700"><strong class="text-ink-900">Um apontamento não é prova de irregularidade:</strong> é um ponto de partida para pedir informação. Confira sempre na fonte.</p>
+{% endwith %}
+<c-cartao titulo="Itaipu Binacional: convênios e patrocínios">
+  <c-slot name="selo"><span class="inline-flex items-center gap-1 text-xs text-ink-500"><c-icone nome="info" class="size-3.5 shrink-0" />PDFs mensais da Itaipu</span></c-slot>
+  <div class="space-y-3 text-sm text-ink-700">
+    <p>A <strong class="text-ink-900">Itaipu Binacional</strong> publica na sua página de transparência PDFs mensais com os convênios (desde nov/2019) e os patrocínios (desde out/2019). Não há API nem planilha: o site lê as tabelas dos PDFs e guarda uma cópia de cada um.</p>
+    <p><strong class="text-ink-900">O que o site usa.</strong> Cada linha de PDF é guardada como veio e agrupada pelo instrumento (número do convênio ou do termo de patrocínio). Somam o convênio original e o termo de patrocínio. O aditamento troca o valor pelo "Para" mais recente e nunca soma como dinheiro novo. Acordo de cooperação, protocolo de intenções e aditamento cujo original é anterior a nov/2019 aparecem, mas não somam.</p>
+    <p><strong class="text-ink-900">Valor total e parte da Itaipu.</strong> Até out/2022 os relatórios de convênios só trazem o valor total (com a contrapartida); de nov/2022 em diante trazem também a parte da Itaipu e a contrapartida. Somas, comparação entre anos, mapa e rankings usam o valor total, que existe nos dois formatos. A parte da Itaipu aparece à parte, só nos convênios do formato novo, e nunca se soma ao total.</p>
+    <div class="space-y-1.5">
+      <p><strong class="text-ink-900">O que o dado não diz.</strong></p>
+      <ul class="list-disc space-y-1.5 pl-5">
+        <li>Os PDFs não trazem CNPJ nem município: o local sai do texto e cada item mostra de onde. Na dúvida, fica "sem local identificado".</li>
+        <li>A data é só o mês do relatório.</li>
+        <li>Célula de valor ambígua fica sem número, com alerta. O valor nunca é deduzido.</li>
+        <li>Se o site da Itaipu trocar o conteúdo de um PDF, a versão anterior fica inativa, não é apagada.</li>
+        <li>Outras publicações da página de transparência, como doações, licitações e viagens, ficam de fora.</li>
+      </ul>
+    </div>
+    <dl class="grid gap-3 border-t border-ink-100 pt-3 sm:grid-cols-3">
+      <div><dt class="text-ink-500">Última coleta</dt><dd class="font-medium text-ink-900">{% if coleta_itaipu %}{{ coleta_itaipu.concluida_em|date:"d/m/Y H:i" }}{% else %}Ainda não coletado{% endif %}</dd></div>
+      <div><dt class="text-ink-500">No site</dt><dd><a href="{% url 'itaipu:painel' %}" class="font-medium text-ink-900 underline underline-offset-2">Painel da Itaipu</a></dd></div>
+      <div><dt class="text-ink-500">Fonte original</dt><dd><a href="https://www.itaipu.gov.br/institucional/transparencia" target="_blank" rel="noopener" class="inline-flex items-center gap-1 font-medium text-ink-900 underline underline-offset-2">Transparência da Itaipu<c-icone nome="external-link" class="size-3.5" /><span class="sr-only"> (abre em nova aba)</span></a></dd></div>
+    </dl>
+    {% if coleta_itaipu.avisos %}
+    <details class="text-xs text-ink-600">
+      <summary class="cursor-pointer font-medium text-ink-700">{{ coleta_itaipu.avisos|length }} aviso{{ coleta_itaipu.avisos|length|pluralize }} da última coleta</summary>
+      <ul class="mt-1 list-disc space-y-0.5 pl-5">{% for a in coleta_itaipu.avisos %}<li>{{ a }}</li>{% endfor %}</ul>
+    </details>
+    {% endif %}
+  </div>
+</c-cartao>

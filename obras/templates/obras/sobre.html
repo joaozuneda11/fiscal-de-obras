@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% load humanize %}
 {% block title %}Sobre os dados{% endblock %}
+{% block eyebrow %}<p class="text-xs font-semibold tracking-wider text-ink-500 uppercase">Transparência</p>{% endblock %}
 {% block page_title %}Sobre os dados{% endblock %}
 {% block subtitle %}<p class="text-ink-600">De onde vêm as informações, como são tratadas e quando foram atualizadas.</p>{% endblock %}
 {% block content %}
-<div class="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
-  <c-cartao titulo="Quanto confiar em cada número" class="lg:col-span-2">
+<div class="grid grid-cols-1 gap-6">
+  <c-cartao titulo="Quanto confiar em cada número">
     <div class="space-y-4 text-sm text-ink-700">
       <p>Cada número da tela traz um selo que diz de onde ele vem, de quando é, e se dá para conferir.</p>
       <dl class="grid gap-4 md:grid-cols-3">
@@ -22,7 +23,7 @@
       </div>
     </div>
   </c-cartao>
-  <c-cartao titulo="Fonte">
+  <c-cartao titulo="Obrasgov.br: cadastro das obras">
     <div class="space-y-3 text-sm text-ink-700">
       <p>Cadastro oficial de obras e projetos de investimento com recurso federal: <strong class="text-ink-900">Obrasgov.br</strong>, mantido pelo Ministério da Gestão e da Inovação em Serviços Públicos, pela API pública de dados abertos.</p>
       <p>Uma cópia local é atualizada uma vez por dia. A tela nunca consulta a fonte na hora, para não depender da disponibilidade dela.</p>
@@ -46,17 +47,19 @@
     </ul>
     <p class="mt-3 text-sm text-ink-600">Cada obra corrigida mostra no detalhe o que foi alterado.</p>
   </c-cartao>
-  <c-cartao titulo="Últimas atualizações" corpo="">
-    <c-ui.table>
-      <caption class="sr-only">Últimas sincronizações</caption>
+  <c-cartao titulo="Últimas atualizações do Obrasgov.br" corpo="">
+    {# tabindex: em tela estreita a tabela rola na horizontal; focada, rola pelo teclado (axe: scrollable-region-focusable). #}
+    <c-ui.table tabindex="0">
+      <caption class="sr-only">Últimas sincronizações do Obrasgov.br</caption>
       <thead><tr><th scope="col">Início</th><th scope="col">Resultado</th><th scope="col" class="text-right">Obras</th><th scope="col" class="text-right">Mudanças</th></tr></thead>
       <tbody>{% for s in historico_sinc %}<tr>
-        <td class="whitespace-nowrap">{{ s.iniciada_em|date:"d/m/Y H:i" }}</td>
+        <td class="tabular-nums">{{ s.iniciada_em|date:"d/m/Y H:i" }}</td>
         <td>{% if s.status == "ok" %}<c-ui.badge color="green">Concluída</c-ui.badge>{% elif s.status == "falha" %}<c-ui.badge color="red">Falhou</c-ui.badge>{% else %}<c-ui.badge color="ink">Em execução</c-ui.badge>{% endif %}</td>
         <td class="text-right tabular-nums">{{ s.totais.obras|default:"—"|intcomma }}</td>
         <td class="text-right tabular-nums">{{ s.totais.mudancas_registradas|default_if_none:"—"|intcomma }}</td>
       </tr>{% endfor %}</tbody>
     </c-ui.table>
   </c-cartao>
+  {% include "obras/_sobre_outras_fontes.html" %}
 </div>
 {% endblock %}

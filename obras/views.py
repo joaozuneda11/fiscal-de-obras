@@ -7,6 +7,9 @@ from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.utils.cache import patch_vary_headers
 
+from apontamentos.consultas import ultimas_coletas
+from itaipu.consultas import ultima_coleta as ultima_coleta_itaipu
+
 from . import indicios
 from . import mapa as mapa_dados
 from .filtros import FiltroObras
@@ -240,4 +243,7 @@ def sobre(request):
         "sinc": _ultima_sincronizacao(),
         "historico_sinc": Sincronizacao.objects.all()[:10],
         "cobertura": _cobertura_gastos(Obra.objects.filter(ativa_na_fonte=True)),
+        # Última coleta concluída de cada fonte fora do Obrasgov.br (None se nunca rodou).
+        "coletas_tribunais": ultimas_coletas(),
+        "coleta_itaipu": ultima_coleta_itaipu(),
     })
