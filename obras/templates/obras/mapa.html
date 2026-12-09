@@ -10,7 +10,7 @@
 {% block subtitle %}<p class="text-ink-600">Obras com recurso federal no estado, do cadastro oficial Obrasgov.br. Passe o mouse sobre um município para ver os números; clique para ver só ele.</p>{% endblock %}
 {% block actions %}
 <button type="button" data-fiscal-apresentacao aria-pressed="false" hidden class="hidden items-center gap-2 rounded-button px-3 py-2 text-sm font-medium text-ink-700 hover:bg-ink-100 focus-ring lg:inline-flex"><c-icone nome="presentation" class="size-4" /><span data-fiscal-apresentacao-rotulo>Modo apresentação</span></button>
-<c-ui.button href="{{ url_lista }}" class="inline-flex! items-center gap-2"><c-icone nome="file-text" class="size-4" />Ver em lista</c-ui.button>
+{% include "obras/_botao_ver_lista.html" %}
 {% endblock %}
 {% block content %}
 {% include "obras/_filtros.html" with alvo="mapa-resultados" acao=request.path %}

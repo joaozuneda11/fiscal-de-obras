@@ -1,0 +1,4 @@
+{# "Ver no mapa" do cabeçalho da lista. Nas respostas HTMX vai com oob=True, para levar o filtro da tela. #}
+<span id="botao-ver-mapa" class="contents"{% if oob %} hx-swap-oob="true"{% endif %}>
+<c-ui.button href="{{ url_mapa }}" class="inline-flex! items-center gap-2"><c-icone nome="map-pin" class="size-4" />Ver no mapa</c-ui.button>
+</span>

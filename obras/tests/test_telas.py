@@ -218,3 +218,13 @@ class TelasTest(TestCase):
         self.assertIn('id="lista-por-pagina"', html)
         self.assertIn('id="lista-pagina-1"', html)
         self.assertIn('data-foco-resultados tabindex="-1"', html)
+
+    def test_botao_do_cabecalho_acompanha_o_filtro_na_troca_htmx(self):
+        # "Ver em lista" (mapa) e "Ver no mapa" (lista) vão por OOB com a querystring do filtro.
+        casos = (("obras:mapa", "botao-ver-lista", reverse("obras:lista")), ("obras:lista", "botao-ver-mapa", reverse("obras:mapa")))
+        for nome, id_botao, destino in casos:
+            r = self.client.get(reverse(nome), {"categoria": "atrasada", "regiao": "rmc"}, headers={"HX-Request": "true"})
+            self.assertRegex(r.content.decode(), rf'<span id="{id_botao}" class="contents" hx-swap-oob="true">\s*<a[^>]*href="{destino}\?categoria=atrasada&amp;regiao=rmc"')
+            # Na página inteira, o mesmo botão sem OOB.
+            r = self.client.get(reverse(nome), {"categoria": "atrasada"})
+            self.assertRegex(r.content.decode(), rf'<span id="{id_botao}" class="contents">\s*<a[^>]*href="{destino}\?categoria=atrasada"')

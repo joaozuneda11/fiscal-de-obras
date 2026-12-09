@@ -62,4 +62,4 @@
 </div>
 {% endif %}
 </div>
-{% if request.headers.HX_Request %}{% include "obras/_filtros_ativos.html" with oob=True %}{% endif %}
+{% if request.headers.HX_Request %}{% include "obras/_filtros_ativos.html" with oob=True %}{% include "obras/_botao_ver_mapa.html" with oob=True %}{% endif %}
