@@ -28,6 +28,17 @@
     aviso.textContent = "";
   }
 
+  // Campos vazios ficam fora do pedido e da URL empilhada (bug 32): "?categoria=todas", e não
+  // "?categoria=todas&regiao=&municipio=&tipo=…". O servidor trata a falta e o vazio do mesmo jeito.
+  document.body.addEventListener("htmx:configRequest", function (e) {
+    if (!doAlvo(e) || e.detail.verb !== "get") return;
+    var p = e.detail.parameters;
+    Object.keys(p).forEach(function (k) {
+      var v = [].concat(p[k]);
+      if (v.every(function (x) { return x === "" || x === null || x === undefined; })) delete p[k];
+    });
+  });
+
   document.body.addEventListener("htmx:responseError", function (e) { if (doAlvo(e)) avisar(); });
   document.body.addEventListener("htmx:sendError", function (e) { if (doAlvo(e)) avisar(); });
 
