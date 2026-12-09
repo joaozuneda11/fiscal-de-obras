@@ -140,8 +140,9 @@ export function pontosDosMunicipios(municipios, propriedades) {
 }
 
 // Limites municipais da malha, por baixo dos nomes de cidades.
-export function limitesMunicipais(mapa, malha) {
-  mapa.addSource("municipios", { type: "geojson", data: malha });
+// promoteId: o mapa que seleciona o polígono (obras) usa o código IBGE como id da feição.
+export function limitesMunicipais(mapa, malha, { promoteId } = {}) {
+  mapa.addSource("municipios", { type: "geojson", data: malha, ...(promoteId ? { promoteId } : {}) });
   mapa.addLayer({
     id: "municipios-linha", type: "line", source: "municipios",
     paint: { "line-color": cor("--color-mapa-limite-municipio"), "line-width": 0.4, "line-opacity": 0.7 },
@@ -344,8 +345,9 @@ export function atualizarUrl(valores) {
 // Todo link marcado com data-mapa-recorte (Ver em lista do cabeçalho e do véu de erro, filtros)
 // leva o recorte da tela: os filtros já estão no href; aqui entram ou saem os valores dados.
 // Formulário GET marcado (ano, busca) leva os mesmos valores em campos escondidos.
-export function sincronizarLinks(valores) {
-  document.querySelectorAll("a[data-mapa-recorte]").forEach((a) => {
+// seletor: outro conjunto de links (o mapa de obras, onde município também é filtro, escolhe quais).
+export function sincronizarLinks(valores, { seletor = "a[data-mapa-recorte]" } = {}) {
+  document.querySelectorAll(seletor).forEach((a) => {
     a.href = aplicar(new URL(a.href, location.href), valores).href;
   });
   document.querySelectorAll("form[data-mapa-recorte]").forEach((form) => {
@@ -404,14 +406,21 @@ export function folha(moldura) {
 // Abre o município no painel com o HTML pronto do servidor, troca a URL (sem empilhar, D4c) e os
 // links do recorte, sobe a folha no celular e anuncia uma frase curta. Cliques rápidos: só a
 // última resposta vale. A caixa "Município" do estado padrão ([data-mapa-busca]) faz o mesmo.
-// Cada mapa dá: urlPainel(cod) e urlLista(cod), nomeDe(cod), anuncio(cod, nome) e, se quiser,
-// marcar(id) para o anel e aoAbrir(cod) para manter o ponto à vista.
-export function painelDoMapa(moldura, { aberto = null, urlPainel, urlLista, nomeDe, anuncio, anuncioGeral, marcar = () => {}, aoAbrir = () => {} }) {
+// Cada mapa dá: urlPainel(cod) e urlLista(cod), nomeDe(cod), anuncio(cod, nome), anuncioGeral (texto
+// ou função, se o recorte muda sem recarregar) e, se quiser, marcar(id) para o anel, aoAbrir(cod)
+// para manter o ponto à vista e aoTrocar(cod | null) para a URL e os links (o padrão põe e tira
+// ?municipio=; o mapa de obras, onde município é filtro, usa outro parâmetro). A caixa e o ranking
+// podem ser trocados pelo htmx: os ouvintes ficam na moldura.
+const trocarPadrao = (cod) => {
+  atualizarUrl({ municipio: cod });
+  sincronizarLinks({ municipio: cod });
+};
+
+export function painelDoMapa(moldura, { aberto = null, urlPainel, urlLista, nomeDe, anuncio, anuncioGeral, marcar = () => {}, aoAbrir = () => {}, aoTrocar = trocarPadrao }) {
   const painel = moldura.querySelector("[data-mapa-selecao]");
   const padrao = moldura.querySelector("[data-mapa-padrao]");
   const rolagem = moldura.querySelector("[data-mapa-rolagem]");
-  const busca = moldura.querySelector("[data-mapa-busca]");
-  const campo = busca?.querySelector("select[name=municipio]");
+  const caixa = () => moldura.querySelector("[data-mapa-busca] select[name=municipio]");
   const folhaMovel = folha(moldura);
   let pedido = 0, atual = aberto === null ? null : String(aberto), aoEscolher = () => {};
 
@@ -424,7 +433,7 @@ export function painelDoMapa(moldura, { aberto = null, urlPainel, urlLista, nome
 
   async function selecionar(id, { origem } = {}) {
     const cod = String(id);
-    const nome = nomeDe(cod) || campo?.querySelector(`option[value="${cod}"]`)?.textContent.trim() || "o município";
+    const nome = nomeDe(cod) || caixa()?.querySelector(`option[value="${cod}"]`)?.textContent.trim() || "o município";
     const meu = ++pedido;
     // Quem abriu pelo painel (ranking, caixa de município) perderia o foco junto com o estado padrão.
     const focoNoPadrao = padrao.contains(document.activeElement) || (origem && padrao.contains(origem));
@@ -436,8 +445,7 @@ export function painelDoMapa(moldura, { aberto = null, urlPainel, urlLista, nome
     rolagem.scrollTop = 0;
     if (focoNoPadrao) painel.focus({ preventScroll: true });
     aoAbrir(cod);
-    atualizarUrl({ municipio: cod });
-    sincronizarLinks({ municipio: cod });
+    aoTrocar(cod);
     try {
       const r = await fetch(urlPainel(cod), { headers: { "X-Requested-With": "fetch" } });
       if (!r.ok) throw new Error(r.status);
@@ -459,25 +467,30 @@ export function painelDoMapa(moldura, { aberto = null, urlPainel, urlLista, nome
     marcar(null);
     mostrar(false);
     painel.innerHTML = "";
-    atualizarUrl({ municipio: null });
-    sincronizarLinks({ municipio: null });
-    anunciar(anuncioGeral);
+    aoTrocar(null);
+    anunciar(typeof anuncioGeral === "function" ? anuncioGeral() : anuncioGeral);
+    const campo = caixa();
     if (campo && campo.value) {
       campo.value = "";
       campo.dispatchEvent(new Event("change", { bubbles: true }));  // a caixa do kit acompanha
     }
   }
 
-  if (busca && campo) {
-    const escolher = () => {
-      if (!campo.value || campo.value === atual) return;
-      const botao = busca.querySelector('[x-ref="botao"]') || campo;
-      aoEscolher(botao);
-      selecionar(campo.value, { origem: botao });
-    };
-    campo.addEventListener("change", escolher);
-    busca.addEventListener("submit", (e) => { e.preventDefault(); escolher(); });
-  }
+  const escolher = (busca) => {
+    const campo = busca.querySelector("select[name=municipio]");
+    if (!campo || !campo.value || campo.value === atual) return;
+    const botao = busca.querySelector('[x-ref="botao"]') || campo;
+    aoEscolher(botao);
+    selecionar(campo.value, { origem: botao });
+  };
+  moldura.addEventListener("change", (e) => {
+    const busca = e.target.closest?.("[data-mapa-busca]");
+    if (busca && e.target.matches("select[name=municipio]")) escolher(busca);
+  });
+  moldura.addEventListener("submit", (e) => {
+    const busca = e.target.closest?.("[data-mapa-busca]");
+    if (busca) { e.preventDefault(); escolher(busca); }
+  });
 
   return {
     selecionar, limpar, atual: () => atual, estreito: folhaMovel.estreito,
@@ -488,16 +501,40 @@ export function painelDoMapa(moldura, { aberto = null, urlPainel, urlLista, nome
 
 /* ---------- interação (DESIGN §3) ---------- */
 
+// Marca sob o ponto, com tolerância para o dedo e o mouse: se nenhuma marca está exatamente no
+// ponto, vale a mais próxima numa caixa de `tolerancia` px em volta (distância à borda do
+// círculo, quando dá para medir; senão, ao ponto da feição). Onde já havia marca no ponto, nada
+// muda: a de cima ganha, como antes, e nenhum município perde área clicável.
+export function marcaSob(mapa, ponto, camadas, tolerancia = 8) {
+  const p = Array.isArray(ponto) ? { x: ponto[0], y: ponto[1] } : ponto;
+  const exata = mapa.queryRenderedFeatures([p.x, p.y], { layers: camadas })[0];
+  if (exata || !tolerancia) return exata;
+  const perto = mapa.queryRenderedFeatures([[p.x - tolerancia, p.y - tolerancia], [p.x + tolerancia, p.y + tolerancia]], { layers: camadas });
+  let melhor = null, menor = Infinity;
+  for (const f of perto) {
+    let d = tolerancia;
+    if (f.geometry.type === "Point") {
+      const c = mapa.project(f.geometry.coordinates);
+      const raio = f.layer.paint?.["circle-radius"];
+      d = Math.hypot(c.x - p.x, c.y - p.y) - (typeof raio === "number" ? raio : 0);
+    }
+    if (d < menor) { menor = d; melhor = f; }
+  }
+  return melhor || undefined;
+}
+
 // Passar o mouse → prévia no cartão do canto superior esquerdo e anel de foco. Clique →
 // selecionar. Toque: 1º mostra a prévia com um botão; 2º toque, ou o botão, seleciona. Teclado:
 // foco num item do painel ([data-mapa-item]) mostra a prévia; Enter seleciona. Esc limpa a
 // seleção e devolve o foco a quem abriu. [data-mapa-limpar] equivale a Esc.
 // camadas: as camadas clicáveis (ou camada, uma só); a de cima ganha.
-export function interacao(mapa, { moldura, camada, camadas = [camada], previa, selecionar, limpar, marcas, selecionado }) {
+// interceptar(e, "mover" | "clique"): o mapa que tem outras marcas por cima (pontos e grupos do mapa
+// de obras) cuida delas e devolve true; aí a interação do município fica de fora nesse evento.
+export function interacao(mapa, { moldura, camada, camadas = [camada], previa, selecionar, limpar, marcas, selecionado, interceptar = () => false }) {
   const cartao = moldura.querySelector("[data-mapa-previa]");
-  const sob = (ponto) => mapa.queryRenderedFeatures(ponto, { layers: camadas })[0];
+  const sob = (ponto) => marcaSob(mapa, ponto, camadas);
   let emFoco = null, comoFoco = null;
-  let origem = null;
+  let origem = null, interceptado = false;
 
   const mostrar = (id, como) => {
     marcas.focar(id);
@@ -524,14 +561,22 @@ export function interacao(mapa, { moldura, camada, camadas = [camada], previa, s
   mapa.on("mousemove", (e) => {
     // No toque o navegador simula um mousemove antes do clique; aqui só o clique conta.
     if (TOQUE) return;
+    if (interceptar(e, "mover")) {
+      // Quem interceptou escreve a prévia; aqui só sai o foco do município.
+      if (emFoco !== null) { marcas.focar(null); emFoco = null; }
+      interceptado = true;
+      return;
+    }
     const f = sob(e.point);
     mapa.getCanvas().style.cursor = f ? "pointer" : "";
     const id = f ? f.id : null;
-    if (id !== emFoco) mostrar(id, "mouse");
+    if (id !== emFoco || interceptado) mostrar(id, "mouse");
+    interceptado = false;
   });
   mapa.getCanvas().addEventListener("mouseleave", () => { if (!TOQUE) mostrar(null); });
 
   mapa.on("click", (e) => {
+    if (interceptar(e, "clique")) return;
     const f = sob(e.point);
     if (!f) { if (TOQUE) mostrar(null); return; }
     if (TOQUE && f.id !== emFoco) return mostrar(f.id, "toque");  // 1º toque: só a prévia
