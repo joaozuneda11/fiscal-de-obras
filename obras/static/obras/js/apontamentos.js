@@ -1,49 +1,13 @@
-/* Mapa de apontamentos (MapLibre GL). Um círculo por município, na sede, com a contagem; a cor
-   diz de qual tribunal vêm os apontamentos. O clique carrega o painel do município (HTML pronto
-   do servidor). Sem JS, a lista de apontamentos mostra tudo; sem internet, falta só o fundo. */
-import * as maplibregl from "../vendor/maplibre/maplibre-gl.mjs";
+/* Mapa de apontamentos, sobre a base comum (mapa-base.js). Um círculo por município, na sede,
+   com tamanho por faixa de nº de apontamentos (D7) e cor por tribunal. O clique abre o painel
+   do município (HTML pronto do servidor); a URL é substituída, não empilhada (D4c). Sem JS, a
+   lista de apontamentos mostra tudo; sem internet, falta só o fundo. */
+import {
+  apresentacao, contraste, cor, criarMapa, escapar, interacao, MOVIMENTO, numero, numeroCabe, painelDoMapa,
+  primeiraCamadaDeTexto, raioPorFaixa, selecao,
+} from "./mapa-base.js";
 
-const ESTILO_FUNDO = "https://tiles.openfreemap.org/styles/positron";
-const LIMITES_PR = [[-54.62, -26.72], [-48.02, -22.52]];
-const PT = {
-  "NavigationControl.ZoomIn": "Aproximar", "NavigationControl.ZoomOut": "Afastar",
-  "FullscreenControl.Enter": "Tela cheia", "FullscreenControl.Exit": "Sair da tela cheia",
-  "AttributionControl.ToggleAttribution": "Créditos do mapa", "Popup.Close": "Fechar", "Map.Title": "Mapa",
-  "CooperativeGesturesHandler.WindowsHelpText": "Use Ctrl + rolagem para aproximar o mapa",
-  "CooperativeGesturesHandler.MacHelpText": "Use ⌘ + rolagem para aproximar o mapa",
-  "CooperativeGesturesHandler.MobileHelpText": "Use dois dedos para mover o mapa",
-};
-
-// As cores do Tailwind 4 são oklch(); o MapLibre recebe rgb, então convertemos pelo canvas.
-const tinta = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-function cor(variavel, reserva = "#64748b") {
-  const valor = getComputedStyle(document.documentElement).getPropertyValue(variavel).trim() || reserva;
-  tinta.clearRect(0, 0, 1, 1);
-  tinta.fillStyle = valor;
-  tinta.fillRect(0, 0, 1, 1);
-  const [r, g, b] = tinta.getImageData(0, 0, 1, 1).data;
-  return `rgb(${r}, ${g}, ${b})`;
-}
-
-function estiloOffline() {
-  return { version: 8, sources: {}, layers: [{ id: "fundo", type: "background", paint: { "background-color": "#eef1f4" } }] };
-}
-
-async function estiloFundo() {
-  const parar = new AbortController();
-  const prazo = setTimeout(() => parar.abort(), 6000);
-  try {
-    const r = await fetch(ESTILO_FUNDO, { signal: parar.signal });
-    if (!r.ok) throw new Error(r.status);
-    const estilo = await r.json();
-    estilo.layers = estilo.layers.filter((l) => !/shield|airport|label_state/.test(l.id));
-    return estilo;
-  } catch {
-    return estiloOffline();
-  } finally {
-    clearTimeout(prazo);
-  }
-}
+const contagem = (n) => `${numero(n)} ${n === 1 ? "apontamento" : "apontamentos"}`;
 
 function pontos(municipios) {
   return {
@@ -52,110 +16,110 @@ function pontos(municipios) {
       type: "Feature",
       id: Number(cod),
       geometry: { type: "Point", coordinates: [m.lon, m.lat] },
-      properties: {
-        cod, nome: m.nome, n: m.tcepr + m.tcu,
-        fonte: m.tcepr && m.tcu ? "ambos" : m.tcepr ? "tcepr" : "tcu",
-      },
+      properties: { n: m.tcepr + m.tcu, fonte: m.tcepr && m.tcu ? "ambos" : m.tcepr ? "tcepr" : "tcu" },
     })),
   };
 }
 
-let mapa, dados, painel, pedido = 0, selecionado = null;
+let mapa, dados, marcas, painel;
 
-async function abrirPainel(cod, nome) {
-  const meu = ++pedido;  // cliques rápidos: só a última resposta vale
-  painel.innerHTML = `<p class="text-sm text-ink-600">Carregando ${nome || "município"}…</p>`;
-  const url = new URL(dados.url_painel.replace("__COD__", cod), location.href);
-  for (const [k, v] of Object.entries(dados.filtros)) url.searchParams.set(k, v === "true" ? "1" : v);
-  try {
-    const r = await fetch(url, { headers: { "X-Requested-With": "fetch" } });
-    if (!r.ok) throw new Error(r.status);
-    const html = await r.text();
-    if (meu !== pedido) return;
-    painel.innerHTML = html;
-    painel.scrollTop = 0;
-  } catch {
-    if (meu !== pedido) return;
-    painel.innerHTML = `<p class="text-sm text-ink-600">Não foi possível carregar ${nome || "o município"}. Veja na <a class="underline" href="lista/?municipio=${cod}">lista</a>.</p>`;
-  }
-  if (selecionado !== null) mapa.setFeatureState({ source: "apontamentos", id: selecionado }, { selecionado: false });
-  selecionado = Number(cod);
-  mapa.setFeatureState({ source: "apontamentos", id: selecionado }, { selecionado: true });
-  const busca = new URL(location.href);
-  busca.searchParams.set("municipio", cod);
-  history.replaceState(null, "", busca);
+// Endereço com os filtros da tela (o município vai no caminho ou no parâmetro).
+function comFiltros(base, extra = {}) {
+  const url = new URL(base, location.href);
+  for (const [k, v] of Object.entries({ ...dados.filtros, ...extra })) url.searchParams.set(k, v === "true" ? "1" : v);
+  return url.href;
 }
 
-function adicionarCamadas(malha) {
-  const texto = mapa.getStyle().layers.find((l) => l.type === "symbol")?.id;
+// Conteúdo da prévia (canto superior esquerdo): o município sob o cursor, o foco ou o 1º toque.
+function previa(id, como) {
+  const m = dados.municipios[String(id)];
+  if (!m) return null;
+  const partes = [m.tcepr && `${numero(m.tcepr)} do TCE-PR`, m.tcu && `${numero(m.tcu)} do TCU`].filter(Boolean).join(", ");
+  const acao = String(id) === painel.atual() ? '<p class="mt-1.5 text-xs text-ink-500">Aberto no painel.</p>'
+    : como === "toque" ? '<button type="button" data-mapa-acao class="fiscal-previa__acao focus-ring">Ver os apontamentos</button>'
+    : como === "teclado" ? '<p class="mt-1.5 text-xs text-ink-500">Enter abre os apontamentos no painel.</p>'
+    : '<p class="mt-1.5 text-xs text-ink-500">Clique para ver os apontamentos.</p>';
+  return `<p class="fiscal-painel__titulo">${escapar(m.nome)}</p>
+    <p class="mt-0.5 text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">${contagem(m.tcepr + m.tcu)}</span>${partes ? `: ${partes}` : ""}</p>${acao}`;
+}
+
+// Na folha do celular, o círculo aberto não pode ficar por baixo dela: desloca só se precisar.
+function manterVisivel(cod) {
+  const m = dados.municipios[cod];
+  if (!m || !mapa || !painel.estreito()) return;
+  const h = mapa.getContainer().clientHeight;
+  const y = mapa.project([m.lon, m.lat]).y;
+  if (y > h * 0.45 - 40 || y < 40) mapa.easeTo({ center: [m.lon, m.lat], offset: [0, -h * 0.275], duration: MOVIMENTO });
+}
+
+function adicionarCamadas(malha, temFontes) {
+  const texto = primeiraCamadaDeTexto(mapa);  // limites por baixo dos nomes de cidades
   mapa.addSource("municipios", { type: "geojson", data: malha });
-  mapa.addLayer({ id: "municipios-linha", type: "line", source: "municipios", paint: { "line-color": "#94a3b8", "line-width": 0.4, "line-opacity": 0.7 } }, texto);
+  mapa.addLayer({ id: "municipios-linha", type: "line", source: "municipios", paint: { "line-color": cor("--color-mapa-limite-municipio"), "line-width": 0.4, "line-opacity": 0.7 } }, texto);
   mapa.addSource("apontamentos", { type: "geojson", data: pontos(dados.municipios) });
-  // Mínimo 2: as paradas do "interpolate" precisam ser crescentes mesmo se todo município tiver 1.
-  const maior = Math.max(2, ...Object.values(dados.municipios).map((m) => m.tcepr + m.tcu));
+  const raio = (extra = 0) => raioPorFaixa(dados.faixas, { extra });
+  const cores = { tcepr: cor("--color-fonte-tcepr"), tcu: cor("--color-fonte-tcu"), ambos: cor("--color-fonte-ambos") };
   mapa.addLayer({
     id: "apontamentos-circulo", type: "circle", source: "apontamentos",
     // Círculos pequenos por cima dos grandes, para o município vizinho continuar clicável.
     layout: { "circle-sort-key": ["-", 0, ["get", "n"]] },
     paint: {
-      // Área proporcional ao número (raiz), com mínimo legível e máximo que não cobre vizinhos.
-      "circle-radius": ["interpolate", ["linear"], ["sqrt", ["get", "n"]], 1, 7, Math.sqrt(maior), 26],
-      "circle-color": ["match", ["get", "fonte"], "tcepr", cor("--color-fonte-tcepr"), "tcu", cor("--color-fonte-tcu"), cor("--color-fonte-ambos")],
-      "circle-opacity": 0.85,
-      "circle-stroke-color": ["case", ["boolean", ["feature-state", "selecionado"], false], "#0f172a", "#ffffff"],
-      "circle-stroke-width": ["case", ["boolean", ["feature-state", "selecionado"], false], 3, 1.5],
+      "circle-radius": raio(),
+      "circle-color": ["match", ["get", "fonte"], "tcepr", cores.tcepr, "tcu", cores.tcu, cores.ambos],
+      // Opaco: no cruzamento, a cor não escurece. O contorno branco só separa os vizinhos.
+      "circle-stroke-color": cor("--color-mapa-separador", "#ffffff"),
+      "circle-stroke-width": 1.25,
     },
   });
+  marcas = selecao(mapa, { fonte: "apontamentos", raio });
+  // O número só entra no círculo onde cabe e com contraste de 4,5:1 sobre a cor; senão, só na prévia.
+  if (!temFontes) return;
+  const branco = "rgb(255, 255, 255)";
+  const legiveis = Object.entries(cores).filter(([, c]) => contraste(c, branco) >= 4.5).map(([k]) => k);
   mapa.addLayer({
     id: "apontamentos-numero", type: "symbol", source: "apontamentos",
-    layout: { "text-field": ["to-string", ["get", "n"]], "text-size": 11, "text-font": ["Noto Sans Bold"], "text-allow-overlap": true, "symbol-sort-key": ["-", 0, ["get", "n"]] },
-    paint: { "text-color": "#ffffff" },
-  });
-}
-
-function ligarEventos() {
-  const dica = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12 });
-  mapa.on("mousemove", "apontamentos-circulo", (e) => {
-    mapa.getCanvas().style.cursor = "pointer";
-    const p = e.features[0].properties;
-    dica.setLngLat(e.features[0].geometry.coordinates).setText(`${p.nome}: ${p.n} apontamento${p.n == 1 ? "" : "s"}`).addTo(mapa);
-  });
-  mapa.on("mouseleave", "apontamentos-circulo", () => { mapa.getCanvas().style.cursor = ""; dica.remove(); });
-  mapa.on("click", "apontamentos-circulo", (e) => {
-    const p = e.features[0].properties;
-    abrirPainel(p.cod, p.nome);
+    filter: ["in", ["get", "fonte"], ["literal", legiveis]],
+    layout: {
+      "text-field": ["to-string", ["get", "n"]], "text-size": 11, "text-font": ["Noto Sans Bold"],
+      "text-allow-overlap": true, "text-ignore-placement": true, "symbol-sort-key": ["-", 0, ["get", "n"]],
+    },
+    paint: { "text-color": branco, "text-opacity": numeroCabe(dados.faixas) },
   });
 }
 
 async function iniciar() {
-  const el = document.getElementById("mapa-apontamentos");
+  const moldura = document.querySelector("[data-mapa-moldura]");
   const bloco = document.getElementById("apontamentos-dados");
-  painel = document.getElementById("painel-municipio");
-  if (!el || !bloco || !painel) return;
+  if (!moldura || !bloco) return;
   dados = JSON.parse(bloco.textContent);
-  const [estilo, malha] = await Promise.all([estiloFundo(), fetch(el.dataset.malha).then((r) => r.json())]);
-  mapa = new maplibregl.Map({
-    container: el, style: estilo, bounds: LIMITES_PR, fitBoundsOptions: { padding: 24 },
-    maxBounds: [[-62, -33], [-40, -16]], minZoom: 4.5, maxZoom: 14,
-    dragRotate: false, pitchWithRotate: false, touchPitch: false, cooperativeGestures: true,
-    attributionControl: false, locale: PT,
+  apresentacao();
+  painel = painelDoMapa(moldura, {
+    aberto: dados.aberto,
+    urlPainel: (cod) => comFiltros(dados.url_painel.replace("__COD__", cod)),
+    urlLista: (cod) => comFiltros(dados.url_lista, { municipio: cod }),
+    nomeDe: (cod) => dados.municipios[cod]?.nome,
+    anuncio: (cod, nome) => {
+      const m = dados.municipios[cod];
+      return m ? `${nome}: ${contagem(m.tcepr + m.tcu)}.` : `Nenhum apontamento em ${nome} com estes filtros.`;
+    },
+    anuncioGeral: dados.anuncio,
+    marcar: (id) => marcas?.marcar(id),
+    aoAbrir: manterVisivel,
   });
-  mapa.touchZoomRotate.disableRotation();
-  mapa.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-  mapa.addControl(new maplibregl.FullscreenControl(), "bottom-right");
-  mapa.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "Dados: TCE-PR (PIT) e TCU" }), "bottom-left");
-  const estiloRecusado = () => { mapa.off("error", estiloRecusado); mapa.setStyle(estiloOffline(), { diff: false }); };
-  mapa.on("error", estiloRecusado);
-  mapa.once("style.load", () => {
-    mapa.off("error", estiloRecusado);
-    // O fundo liso (sem internet) não tem fontes: sem rótulos com número, o tamanho já informa.
-    const temFontes = Boolean(mapa.getStyle().glyphs);
-    adicionarCamadas(malha);
-    if (!temFontes) mapa.removeLayer("apontamentos-numero");
-    ligarEventos();
-    if (dados.aberto && dados.municipios[dados.aberto]) abrirPainel(dados.aberto, dados.municipios[dados.aberto].nome);
+  const criado = await criarMapa(moldura, { maxZoom: 14, creditos: "Dados: TCE-PR (PIT) e TCU · Malha municipal: IBGE" });
+  if (!criado) return;
+  mapa = criado.mapa;
+  adicionarCamadas(criado.malha, criado.temFontes);
+  const controle = interacao(mapa, {
+    moldura, camada: "apontamentos-circulo", previa, marcas,
+    selecionar: painel.selecionar, limpar: painel.limpar, selecionado: painel.atual,
   });
-  new ResizeObserver(() => mapa.resize()).observe(el);
+  painel.aoEscolherNaBusca(controle.lembrarOrigem);
+  if (painel.atual()) {
+    marcas.marcar(Number(painel.atual()));
+    manterVisivel(painel.atual());
+  }
+  criado.estado.pronto();
 }
 
 iniciar();

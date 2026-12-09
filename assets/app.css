@@ -315,12 +315,7 @@
     }
     .fiscal-moldura[data-folha] .fiscal-folha__barra { display: flex; flex: none; align-items: center; gap: 0.25rem; padding: 0.25rem 0.375rem 0 0.75rem; }
     .fiscal-moldura[data-folha] .fiscal-moldura__rolagem { flex: 1; min-height: 0; padding-top: 0.25rem; border: 0; border-radius: 0; box-shadow: none; }
-    .fiscal-moldura[data-folha] [data-mapa-limpar-painel] { display: none; }
-    /* Os controles de baixo sobem junto com a folha, para não ficarem por baixo dela. */
-    .fiscal-moldura[data-folha] .maplibregl-ctrl-bottom-left,
-    .fiscal-moldura[data-folha] .maplibregl-ctrl-bottom-right { bottom: var(--altura-folha); transition: bottom 220ms cubic-bezier(0.16, 1, 0.3, 1); }
-    .fiscal-moldura[data-folha="cheia"] .maplibregl-ctrl-bottom-left,
-    .fiscal-moldura[data-folha="cheia"] .maplibregl-ctrl-bottom-right { visibility: hidden; }
+    .fiscal-moldura[data-folha] [data-mapa-limpar-painel] { display: none !important; }  /* o × da barra fecha */
   }
   .fiscal-folha__alca { display: grid; flex: 1; place-items: center; height: 2.75rem; border-radius: 0.5rem; cursor: grab; touch-action: none; }
   .fiscal-folha__pega { width: 2.5rem; height: 0.3125rem; border-radius: 9999px; background: var(--color-ink-300); }
@@ -387,6 +382,14 @@
 .fiscal-mapa .maplibregl-ctrl-scale { border-color: var(--color-ink-500); color: var(--color-ink-700); background: rgb(255 255 255 / 0.8); }
 .fiscal-mapa .maplibregl-ctrl-attrib { font-size: 11px; }
 .fiscal-mapa .maplibregl-cooperative-gesture-screen { font-size: var(--text-lg); }
+/* Folha do celular: os controles de baixo sobem junto com ela, para não ficarem por baixo. Fora
+   de camada pelo mesmo motivo acima (o maplibre-gl.css fixa bottom: 0). */
+@media (max-width: 79.98rem) {
+  .fiscal-moldura[data-folha] .maplibregl-ctrl-bottom-left,
+  .fiscal-moldura[data-folha] .maplibregl-ctrl-bottom-right { bottom: var(--altura-folha); transition: bottom 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+  .fiscal-moldura[data-folha="cheia"] .maplibregl-ctrl-bottom-left,
+  .fiscal-moldura[data-folha="cheia"] .maplibregl-ctrl-bottom-right { visibility: hidden; }
+}
 @media (prefers-reduced-motion: reduce) {
   .fiscal-grupo__anel, .fiscal-legenda summary svg { transition: none; }
   .fiscal-moldura .fiscal-moldura__painel, .fiscal-moldura .maplibregl-ctrl-bottom-left, .fiscal-moldura .maplibregl-ctrl-bottom-right { transition: none !important; }

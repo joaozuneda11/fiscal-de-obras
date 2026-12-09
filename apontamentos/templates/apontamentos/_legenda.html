@@ -1,0 +1,14 @@
+{# Legenda do mapa de apontamentos, na ordem do DESIGN §8: título, cor por tribunal, as 5 faixas de tamanho, anel de seleção e nota de local. As amostras são opacas, como os círculos. #}
+<c-mapa.legenda titulo="Apontamentos por município (nº)">
+  <ul class="space-y-1">
+    <li class="fiscal-legenda__linha"><span class="fiscal-cor fiscal-cor--tcepr" aria-hidden="true"></span>Só TCE-PR</li>
+    <li class="fiscal-legenda__linha"><span class="fiscal-cor fiscal-cor--tcu" aria-hidden="true"></span>Só TCU</li>
+    <li class="fiscal-legenda__linha"><span class="fiscal-cor fiscal-cor--ambos" aria-hidden="true"></span>Os dois tribunais</li>
+  </ul>
+  <div>
+    <p class="fiscal-legenda__rotulo-grupo">Nº de apontamentos: o tamanho indica a faixa</p>
+    <div class="fiscal-faixas">{% for fx in faixas %}<span><span class="fiscal-faixas__circulo" style="--raio: {{ fx.raio }}px"></span>{{ fx.rotulo }}</span>{% endfor %}</div>
+  </div>
+  <p class="fiscal-legenda__linha"><span class="fiscal-amostra-selecao" aria-hidden="true"></span>Município aberto no painel</p>
+  <p class="text-xs text-ink-500">Um círculo na sede do município (o TCE-PR não informa o local da obra).</p>
+</c-mapa.legenda>

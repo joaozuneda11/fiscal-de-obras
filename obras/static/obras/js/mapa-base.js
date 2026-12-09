@@ -203,8 +203,9 @@ export async function criarMapa(moldura, { maxZoom = 14, creditos = "", rotuloEn
   if (legenda) {
     mapa.addControl(new Elemento(legenda), "top-right");
     // Aberta a partir de 40rem; no celular começa fechada para não tapar o mapa.
+    // Com o recorte vazio, fechada também: o aviso no centro é o que importa.
     const det = legenda.querySelector("details");
-    if (det) det.open = window.matchMedia("(min-width: 40rem)").matches;
+    if (det) det.open = window.matchMedia("(min-width: 40rem)").matches && !moldura.hasAttribute("data-vazio");
   }
   // Nos cantos de baixo, o controle adicionado depois fica por cima: zoom, Enquadrar, tela cheia.
   mapa.addControl(new maplibregl.FullscreenControl({ container: moldura }), "bottom-right");
@@ -335,6 +336,93 @@ export function folha(moldura) {
   };
 }
 
+/* ---------- painel: estado padrão e selecionado (DESIGN §4) ---------- */
+
+// Abre o município no painel com o HTML pronto do servidor, troca a URL (sem empilhar, D4c) e os
+// links do recorte, sobe a folha no celular e anuncia uma frase curta. Cliques rápidos: só a
+// última resposta vale. A caixa "Município" do estado padrão ([data-mapa-busca]) faz o mesmo.
+// Cada mapa dá: urlPainel(cod) e urlLista(cod), nomeDe(cod), anuncio(cod, nome) e, se quiser,
+// marcar(id) para o anel e aoAbrir(cod) para manter o ponto à vista.
+export function painelDoMapa(moldura, { aberto = null, urlPainel, urlLista, nomeDe, anuncio, anuncioGeral, marcar = () => {}, aoAbrir = () => {} }) {
+  const painel = moldura.querySelector("[data-mapa-selecao]");
+  const padrao = moldura.querySelector("[data-mapa-padrao]");
+  const rolagem = moldura.querySelector("[data-mapa-rolagem]");
+  const busca = moldura.querySelector("[data-mapa-busca]");
+  const campo = busca?.querySelector("select[name=municipio]");
+  const folhaMovel = folha(moldura);
+  let pedido = 0, atual = aberto === null ? null : String(aberto), aoEscolher = () => {};
+
+  const mostrar = (sim) => {
+    padrao.hidden = sim;
+    painel.hidden = !sim;
+    moldura.toggleAttribute("data-selecionado", sim);
+    sim ? folhaMovel.abrir() : folhaMovel.fechar();
+  };
+
+  async function selecionar(id, { origem } = {}) {
+    const cod = String(id);
+    const nome = nomeDe(cod) || campo?.querySelector(`option[value="${cod}"]`)?.textContent.trim() || "o município";
+    const meu = ++pedido;
+    // Quem abriu pelo painel (ranking, caixa de município) perderia o foco junto com o estado padrão.
+    const focoNoPadrao = padrao.contains(document.activeElement) || (origem && padrao.contains(origem));
+    atual = cod;
+    marcar(Number(cod));
+    painel.setAttribute("aria-busy", "true");
+    painel.innerHTML = `<p class="py-2 text-sm text-ink-600">Carregando ${escapar(nome)}…</p>`;
+    mostrar(true);
+    rolagem.scrollTop = 0;
+    if (focoNoPadrao) painel.focus({ preventScroll: true });
+    aoAbrir(cod);
+    atualizarUrl({ municipio: cod });
+    sincronizarLinks({ municipio: cod });
+    try {
+      const r = await fetch(urlPainel(cod), { headers: { "X-Requested-With": "fetch" } });
+      if (!r.ok) throw new Error(r.status);
+      const html = await r.text();
+      if (meu !== pedido) return;
+      painel.innerHTML = html;
+      anunciar(anuncio(cod, nome));
+    } catch {
+      if (meu !== pedido) return;
+      painel.innerHTML = `<p class="py-2 text-sm text-ink-700">Não foi possível carregar ${escapar(nome)}. <a class="font-medium underline underline-offset-2" href="${escapar(urlLista(cod))}">Ver na lista</a></p>`;
+      anunciar(`Não foi possível carregar ${nome}.`);
+    }
+    painel.removeAttribute("aria-busy");
+  }
+
+  function limpar() {
+    pedido++;
+    atual = null;
+    marcar(null);
+    mostrar(false);
+    painel.innerHTML = "";
+    atualizarUrl({ municipio: null });
+    sincronizarLinks({ municipio: null });
+    anunciar(anuncioGeral);
+    if (campo && campo.value) {
+      campo.value = "";
+      campo.dispatchEvent(new Event("change", { bubbles: true }));  // a caixa do kit acompanha
+    }
+  }
+
+  if (busca && campo) {
+    const escolher = () => {
+      if (!campo.value || campo.value === atual) return;
+      const botao = busca.querySelector('[x-ref="botao"]') || campo;
+      aoEscolher(botao);
+      selecionar(campo.value, { origem: botao });
+    };
+    campo.addEventListener("change", escolher);
+    busca.addEventListener("submit", (e) => { e.preventDefault(); escolher(); });
+  }
+
+  return {
+    selecionar, limpar, atual: () => atual, estreito: folhaMovel.estreito,
+    // A interação registra aqui quem abriu pela caixa, para o Esc devolver o foco a ela.
+    aoEscolherNaBusca: (fn) => { aoEscolher = fn; },
+  };
+}
+
 /* ---------- interação (DESIGN §3) ---------- */
 
 // Passar o mouse → prévia no cartão do canto superior esquerdo e anel de foco. Clique →
@@ -343,12 +431,13 @@ export function folha(moldura) {
 // seleção e devolve o foco a quem abriu. [data-mapa-limpar] equivale a Esc.
 export function interacao(mapa, { moldura, camada, previa, selecionar, limpar, marcas, selecionado }) {
   const cartao = moldura.querySelector("[data-mapa-previa]");
-  let emFoco = null;
+  let emFoco = null, comoFoco = null;
   let origem = null;
 
   const mostrar = (id, como) => {
     marcas.focar(id);
     emFoco = id;
+    comoFoco = como;
     const html = id === null ? null : previa(id, como);
     if (cartao) {
       cartao.hidden = !html;
@@ -362,6 +451,9 @@ export function interacao(mapa, { moldura, camada, previa, selecionar, limpar, m
   const abrir = (id, el) => {
     origem = el || null;
     selecionar(id, { origem });
+    // No toque, a prévia já cumpriu o papel; com mouse ou teclado, passa a dizer "aberto no painel".
+    if (TOQUE) mostrar(null);
+    else if (emFoco !== null) mostrar(emFoco, comoFoco);
   };
 
   mapa.on("mousemove", (e) => {

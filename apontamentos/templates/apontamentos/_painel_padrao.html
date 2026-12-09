@@ -1,0 +1,35 @@
+{% load humanize l10n %}
+{# Estado padrão do painel do mapa (DESIGN §4, D5a): o recorte, os municípios com mais apontamentos (links que abrem o painel; sem JS, recarregam com ?municipio=) e a caixa de município. É o caminho por teclado. #}
+{% if codigo_inexistente %}<p class="rounded-control bg-ink-50 px-3 py-2 text-sm text-ink-700">Não há município do Paraná com o código {{ codigo_inexistente|unlocalize }}.</p>{% endif %}
+<div>
+  <p class="fiscal-painel__titulo">Paraná</p>
+  {% if vazio %}
+  <p class="mt-1 text-sm text-ink-700">Nenhum apontamento com estes filtros.</p>
+  <p class="mt-2 text-sm"><a href="{% querystring fonte=None itaipu=None page=None %}" data-mapa-recorte class="font-medium text-ink-800 underline underline-offset-2">Limpar filtros</a></p>
+  {% else %}
+  <p class="mt-0.5 text-sm text-ink-600"><span class="tabular-nums">{{ totais.total|intcomma }}</span> apontamento{{ totais.total|pluralize }} em <span class="tabular-nums">{{ totais.municipios|intcomma }}</span> município{{ totais.municipios|pluralize }}{% if f.fonte or f.itaipu %}, com os filtros escolhidos{% endif %}</p>
+  {% endif %}
+</div>
+{% if not vazio %}
+<div>
+  <h2 class="mb-2 text-sm font-semibold text-ink-900">Municípios com mais apontamentos</h2>
+  <ol class="space-y-0.5">{% with maior=ranking.0.n %}{% for m in ranking %}
+    <li data-mapa-item="{{ m.cod }}">
+      <a href="{% querystring municipio=m.cod page=None %}" class="fiscal-ranking__linha focus-ring">
+        <span class="flex items-baseline justify-between gap-2 text-sm"><span class="truncate text-ink-800">{{ m.nome }}</span><span class="font-medium text-ink-900 tabular-nums">{{ m.n|intcomma }}</span></span>
+        <span class="fiscal-ranking__barra" aria-hidden="true">{% if m.tcepr %}<span class="fiscal-ranking__parte" style="width: {% widthratio m.tcepr maior 100 %}%; background: var(--color-fonte-tcepr)"></span>{% endif %}{% if m.tcu %}<span class="fiscal-ranking__parte" style="width: {% widthratio m.tcu maior 100 %}%; background: var(--color-fonte-tcu)"></span>{% endif %}</span>
+        <span class="sr-only"> (TCE-PR: {{ m.tcepr|intcomma }}, TCU: {{ m.tcu|intcomma }})</span>
+      </a>
+    </li>{% endfor %}{% endwith %}
+  </ol>
+</div>
+<form method="get" data-mapa-busca>
+  {% if f.fonte %}<input type="hidden" name="fonte" value="{{ f.fonte }}">{% endif %}{% if f.itaipu %}<input type="hidden" name="itaipu" value="1">{% endif %}
+  <c-campo-select :campo="busca.municipio" uid="busca-municipio" />
+  <noscript><button type="submit" class="mt-2 rounded-button border border-ink-300 bg-white px-3 py-1.5 text-sm font-medium">Ver o município</button></noscript>
+</form>
+{% endif %}
+<details class="group border-t border-ink-200 pt-3">
+  <summary class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control text-sm font-semibold text-ink-900 focus-ring [&::-webkit-details-marker]:hidden">Como ler<c-icone nome="chevron-down" class="size-4 text-ink-500 transition group-open:rotate-180" /></summary>
+  <div class="mt-3">{% include "apontamentos/_como_ler.html" %}</div>
+</details>
