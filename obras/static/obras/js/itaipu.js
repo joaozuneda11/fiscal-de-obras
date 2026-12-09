@@ -43,10 +43,11 @@ function comFiltros(base, extra = {}) {
 function previa(id, como) {
   const m = dados.municipios[String(id)];
   if (!m) return null;
+  const itens = m.n ? "convênios" : "patrocínios";
   const acao = String(id) === painel.atual() ? '<p class="mt-1.5 text-xs text-ink-500">Aberto no painel.</p>'
-    : como === "toque" ? '<button type="button" data-mapa-acao class="fiscal-previa__acao focus-ring">Ver os convênios</button>'
-    : como === "teclado" ? '<p class="mt-1.5 text-xs text-ink-500">Enter abre os convênios no painel.</p>'
-    : '<p class="mt-1.5 text-xs text-ink-500">Clique para ver os convênios.</p>';
+    : como === "toque" ? `<button type="button" data-mapa-acao class="fiscal-previa__acao focus-ring">Ver os ${itens}</button>`
+    : como === "teclado" ? `<p class="mt-1.5 text-xs text-ink-500">Enter abre os ${itens} no painel.</p>`
+    : `<p class="mt-1.5 text-xs text-ink-500">Clique para ver os ${itens}.</p>`;
   return `<p class="fiscal-painel__titulo">${escapar(m.nome)}</p><p class="mt-0.5 text-ink-600">${resumo(m)}</p>${acao}`;
 }
 

@@ -6,10 +6,10 @@
     <h2 class="text-lg font-semibold text-balance text-ink-900">{{ municipio.nome }}</h2>
     <a href="{% querystring municipio=None page=None %}" data-mapa-limpar data-mapa-limpar-painel class="-mr-1.5 inline-flex shrink-0 items-center gap-1 rounded-control px-1.5 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900 focus-ring"><c-icone nome="x" class="size-4" />Limpar</a>
   </div>
-  <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-    {% if itens %}<p class="text-sm text-ink-600"><strong class="text-ink-900 tabular-nums">{{ totais.convenios|reais_curto }}</strong> em {{ totais.n_convenios|intcomma }} convênio{{ totais.n_convenios|pluralize }} e <span class="tabular-nums">{{ totais.patrocinios|reais_curto }}</span> em {{ totais.n_patrocinios|intcomma }} patrocínio{{ totais.n_patrocinios|pluralize }}{% if f.ano or f.conjunto or f.destino or f.q %} com os filtros escolhidos{% endif %}.</p>{% else %}<span></span>{% endif %}
+  {% if itens %}<div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+    <p class="text-sm text-ink-600"><strong class="text-ink-900 tabular-nums">{{ totais.convenios|reais_curto }}</strong> em {{ totais.n_convenios|intcomma }} convênio{{ totais.n_convenios|pluralize }} e <span class="tabular-nums">{{ totais.patrocinios|reais_curto }}</span> em {{ totais.n_patrocinios|intcomma }} patrocínio{{ totais.n_patrocinios|pluralize }}{% if f.ano or f.conjunto or f.destino or f.q %} com os filtros escolhidos{% endif %}.</p>
     <a href="{% url 'itaipu:lista' %}{% querystring municipio=cod page=None %}" class="shrink-0 text-sm font-medium text-ink-700 underline underline-offset-2 hover:text-ink-900">Ver em lista</a>
-  </div>
+  </div>{% endif %}
   <p class="text-sm text-ink-600">Ver {{ municipio.nome }} em: <a href="{% url 'obras:mapa' %}?municipio={{ cod }}" class="font-medium text-ink-800 underline underline-offset-2 hover:text-ink-950">Obras federais</a> · <a href="{% url 'apontamentos:mapa' %}?municipio={{ cod }}" class="font-medium text-ink-800 underline underline-offset-2 hover:text-ink-950">Apontamentos</a></p>
 </div>
 {% if obras_itaipu %}
