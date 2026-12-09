@@ -1,0 +1,444 @@
+/* Base comum dos mapas (docs/ui/DESIGN.md §11). Cada mapa (obras, apontamentos, Itaipu) fica só
+   com a sua fonte de dados, as camadas, o conteúdo da prévia e os textos; daqui vêm a moldura
+   viva (<c-mapa.moldura>), os controles nos cantos fixos, os estados, a gramática de interação
+   (passar o mouse, toque em dois passos, teclado pelo painel, Esc), a seleção com anel duplo,
+   o anúncio para leitor de tela, a URL e os links que acompanham o recorte.
+   Importado por caminho relativo (import … from "./mapa-base.js"): funciona com o whitenoise
+   sem manifesto. */
+import * as maplibregl from "../vendor/maplibre/maplibre-gl.mjs";
+
+export { maplibregl };
+
+// Fundo vetorial gratuito e sem chave. Se não carregar, o mapa usa um fundo liso.
+export const ESTILO_FUNDO = "https://tiles.openfreemap.org/styles/positron";
+export const LIMITES_PR = [[-54.62, -26.72], [-48.02, -22.52]];
+export const PT = {
+  "NavigationControl.ZoomIn": "Aproximar", "NavigationControl.ZoomOut": "Afastar",
+  "NavigationControl.ResetBearing": "Voltar ao norte", "FullscreenControl.Enter": "Tela cheia",
+  "FullscreenControl.Exit": "Sair da tela cheia", "AttributionControl.ToggleAttribution": "Créditos do mapa",
+  "Popup.Close": "Fechar", "Map.Title": "Mapa", "ScaleControl.Meters": "m", "ScaleControl.Kilometers": "km",
+  "CooperativeGesturesHandler.WindowsHelpText": "Use Ctrl + rolagem para aproximar o mapa",
+  "CooperativeGesturesHandler.MacHelpText": "Use ⌘ + rolagem para aproximar o mapa",
+  "CooperativeGesturesHandler.MobileHelpText": "Use dois dedos para mover o mapa",
+};
+// Sem mouse (celular, tablet): o primeiro toque mostra a prévia, o segundo seleciona.
+export const TOQUE = window.matchMedia("(hover: none)").matches;
+// Movimento reduzido: o mapa salta em vez de deslizar.
+export const MOVIMENTO = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600;
+// Abaixo de 1280 px o painel fica embaixo do mapa, e a seleção abre como folha sobre ele (D6).
+const ESTREITO = window.matchMedia("(max-width: 79.98rem)");
+
+/* ---------- utilidades ---------- */
+
+export const numero = (n) => Number(n).toLocaleString("pt-BR");
+
+export function escapar(texto) {
+  const d = document.createElement("div");
+  d.textContent = texto;
+  return d.innerHTML;
+}
+
+// As cores do Tailwind 4 são oklch(); o MapLibre recebe rgb, então convertemos pelo canvas.
+const tinta = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+export function cor(variavel, reserva = "#64748b") {
+  const valor = getComputedStyle(document.documentElement).getPropertyValue(variavel).trim() || reserva;
+  tinta.clearRect(0, 0, 1, 1);
+  tinta.fillStyle = valor;
+  tinta.fillRect(0, 0, 1, 1);
+  const [r, g, b] = tinta.getImageData(0, 0, 1, 1).data;
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+// Razão de contraste WCAG entre duas cores "rgb(r, g, b)".
+export function contraste(a, b) {
+  const lum = (c) => {
+    const [r, g, bl] = c.match(/\d+/g).slice(0, 3).map((x) => {
+      const v = Number(x) / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [claro, escuro] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (claro + 0.05) / (escuro + 0.05);
+}
+
+/* ---------- tamanho por faixa (D7) ---------- */
+
+// Multiplicador do raio pelo zoom: 0,6 com o PR inteiro no celular, 1 no desktop, 1,8 de perto.
+const FATOR_ZOOM = [[5, 0.6], [6.5, 1], [9, 1.8]];
+
+// faixas: [{de, raio}] em ordem crescente, vindas do servidor (obras/faixas.py), com o raio em
+// zoom 6,5. O zoom tem de ficar no topo da expressão; a faixa decide dentro de cada parada.
+function passo(faixas, valor, fator, extra) {
+  const e = ["step", valor, faixas[0].raio * fator + extra];
+  faixas.slice(1).forEach((f) => e.push(f.de, f.raio * fator + extra));
+  return e;
+}
+
+export function raioPorFaixa(faixas, { valor = ["get", "n"], extra = 0 } = {}) {
+  return ["interpolate", ["linear"], ["zoom"], ...FATOR_ZOOM.flatMap(([z, f]) => [z, passo(faixas, valor, f, extra)])];
+}
+
+// 1 quando o número cabe dentro do círculo, 0 quando não cabe (fica só na prévia). Em cada
+// intervalo de zoom vale o menor raio do intervalo, para o número nunca vazar.
+export function numeroCabe(faixas, { valor = ["get", "n"], tamanho = 11 } = {}) {
+  const largura = ["max", tamanho + 2, ["+", 4, ["*", tamanho * 0.62, ["length", ["to-string", valor]]]]];
+  const cabe = (fator) => ["case", [">=", ["*", 2, passo(faixas, valor, fator, 0)], largura], 1, 0];
+  const fator = (z) => {
+    const i = FATOR_ZOOM.findIndex(([zz]) => zz > z);
+    if (i <= 0) return i === 0 ? FATOR_ZOOM[0][1] : FATOR_ZOOM.at(-1)[1];
+    const [[z0, f0], [z1, f1]] = [FATOR_ZOOM[i - 1], FATOR_ZOOM[i]];
+    return f0 + ((f1 - f0) * (z - z0)) / (z1 - z0);
+  };
+  return ["step", ["zoom"], cabe(fator(5)), 6.5, cabe(1), 7.5, cabe(fator(7.5)), 8.5, cabe(fator(8.5))];
+}
+
+/* ---------- estilo de fundo ---------- */
+
+function estiloOffline() {
+  return { version: 8, sources: {}, layers: [{ id: "fundo", type: "background", paint: { "background-color": "#eef1f4" } }] };
+}
+
+async function estiloFundo() {
+  const parar = new AbortController();
+  // O prazo vale até o corpo chegar: um servidor que manda o cabeçalho e trava não segura o mapa.
+  const prazo = setTimeout(() => parar.abort(), 6000);
+  try {
+    const r = await fetch(ESTILO_FUNDO, { signal: parar.signal });
+    if (!r.ok) throw new Error(r.status);
+    const estilo = await r.json();
+    // Sem escudos de rodovia, aeroportos e nomes de estados vizinhos: tiram atenção dos dados.
+    estilo.layers = estilo.layers.filter((l) => !/shield|airport|label_state/.test(l.id));
+    return estilo;
+  } catch {
+    return estiloOffline();
+  } finally {
+    clearTimeout(prazo);
+  }
+}
+
+export function primeiraCamadaDeTexto(mapa) {
+  return mapa.getStyle().layers.find((l) => l.type === "symbol")?.id;
+}
+
+/* ---------- estados da moldura (DESIGN §6) ---------- */
+
+// O texto de cada véu vem do template; aqui só se troca o estado. "vazio" é independente:
+// o recorte sem resultado continua vazio depois que o mapa carrega.
+export function estados(moldura) {
+  const definir = (estado) => {
+    moldura.dataset.estado = estado;
+    moldura.setAttribute("aria-busy", String(estado === "carregando"));
+  };
+  return {
+    carregando: () => definir("carregando"),
+    erro: () => definir("erro"),
+    pronto: () => definir("pronto"),
+    vazio(ativo = true) {
+      if (ativo) moldura.dataset.vazio = "";
+      else delete moldura.dataset.vazio;
+    },
+  };
+}
+
+/* ---------- controles ---------- */
+
+// Elemento do template (prévia, legenda) posto num canto do MapLibre: vai junto para a tela
+// cheia e divide o canto com os controles sem se sobrepor.
+class Elemento {
+  constructor(el) { this.el = el; }
+  onAdd() {
+    this.el.classList.add("maplibregl-ctrl");
+    this.el.classList.remove("fiscal-sobre-mapa");
+    return this.el;
+  }
+  onRemove() { this.el.remove(); }
+}
+
+const ICONE_ENQUADRAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>';
+
+class Enquadrar {
+  constructor(rotulo, acao) { this.rotulo = rotulo; this.acao = acao; }
+  onAdd() {
+    this.el = document.createElement("div");
+    this.el.className = "maplibregl-ctrl maplibregl-ctrl-group";
+    this.el.innerHTML = `<button type="button" class="fiscal-enquadrar" title="${escapar(this.rotulo)}" aria-label="${escapar(this.rotulo)}">${ICONE_ENQUADRAR}</button>`;
+    this.el.querySelector("button").addEventListener("click", () => this.acao());
+    return this.el;
+  }
+  onRemove() { this.el.remove(); }
+}
+
+/* ---------- criação do mapa ---------- */
+
+// Cria o mapa dentro da moldura, com os controles nos cantos do contrato (DESIGN §2):
+// prévia e legenda em cima; zoom, Enquadrar e tela cheia (da moldura inteira) embaixo à direita;
+// escala e créditos recolhidos embaixo à esquerda. Devolve null se a malha não carregar.
+export async function criarMapa(moldura, { maxZoom = 14, creditos = "", rotuloEnquadrar = "Enquadrar o Paraná", enquadrar } = {}) {
+  const el = moldura.querySelector("[data-mapa]");
+  const estado = estados(moldura);
+  estado.carregando();
+  let estilo, malha;
+  try {
+    [estilo, malha] = await Promise.all([
+      estiloFundo(),
+      fetch(el.dataset.malha).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+    ]);
+  } catch {
+    estado.erro();
+    return null;
+  }
+  const mapa = new maplibregl.Map({
+    container: el, style: estilo, bounds: LIMITES_PR, fitBoundsOptions: { padding: 24 },
+    maxBounds: [[-62, -33], [-40, -16]], minZoom: 4.5, maxZoom,
+    dragRotate: false, pitchWithRotate: false, touchPitch: false, cooperativeGestures: true,
+    attributionControl: false, locale: PT,
+  });
+  mapa.touchZoomRotate.disableRotation();
+  mapa.keyboard.disableRotation();
+
+  const previa = moldura.querySelector("[data-mapa-previa]");
+  const legenda = moldura.querySelector("[data-mapa-legenda]");
+  if (previa) mapa.addControl(new Elemento(previa), "top-left");
+  if (legenda) {
+    mapa.addControl(new Elemento(legenda), "top-right");
+    // Aberta a partir de 40rem; no celular começa fechada para não tapar o mapa.
+    const det = legenda.querySelector("details");
+    if (det) det.open = window.matchMedia("(min-width: 40rem)").matches;
+  }
+  // Nos cantos de baixo, o controle adicionado depois fica por cima: zoom, Enquadrar, tela cheia.
+  mapa.addControl(new maplibregl.FullscreenControl({ container: moldura }), "bottom-right");
+  const acaoEnquadrar = enquadrar || (() => mapa.fitBounds(LIMITES_PR, { padding: 24, duration: MOVIMENTO }));
+  mapa.addControl(new Enquadrar(rotuloEnquadrar, acaoEnquadrar), "bottom-right");
+  mapa.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
+  mapa.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
+  mapa.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: creditos }), "bottom-left");
+  // Créditos começam recolhidos no botão "i": abertos, cobrem a parte de baixo do mapa no celular.
+  mapa.once("idle", () => el.querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
+
+  // Tela cheia e modo apresentação: a rolagem aproxima direto (na página, pede Ctrl/⌘).
+  const ajustarGestos = () => {
+    const livre = document.fullscreenElement || document.documentElement.classList.contains("fiscal-apresentacao");
+    livre ? mapa.cooperativeGestures.disable() : mapa.cooperativeGestures.enable();
+  };
+  document.addEventListener("fullscreenchange", ajustarGestos);
+  document.addEventListener("fiscal:apresentacao", ajustarGestos);
+  new ResizeObserver(() => mapa.resize()).observe(el);
+
+  // "style.load" e não "load": os dados entram assim que o estilo existe, sem esperar os tiles.
+  // Estilo de fora que o MapLibre recusa não dispara "style.load": troca pelo fundo liso.
+  await new Promise((pronto) => {
+    const recusado = () => { mapa.off("error", recusado); mapa.setStyle(estiloOffline(), { diff: false }); };
+    mapa.on("error", recusado);
+    mapa.once("style.load", () => { mapa.off("error", recusado); pronto(); });
+  });
+  ajustarGestos();
+  // O fundo liso (sem internet) não tem fontes: rótulos de texto ficam de fora.
+  return { mapa, malha, temFontes: Boolean(mapa.getStyle().glyphs), estado };
+}
+
+/* ---------- seleção e foco (anel duplo, DESIGN §3) ---------- */
+
+// Camadas próprias por cima dos círculos: foco (passar o mouse ou o teclado) com anel leve, e
+// seleção com anel duplo, branco por dentro e --color-mapa-selecao por fora. Os anéis ficam
+// sempre desenhados e só aparecem pelo feature-state, sem refazer filtro.
+export function selecao(mapa, { fonte, raio }) {
+  const ligado = (estado) => ["case", ["boolean", ["feature-state", estado], false], 1, 0];
+  const anel = (id, extra, largura, corAnel, estado) => mapa.addLayer({
+    id: `${fonte}-${id}`, type: "circle", source: fonte,
+    paint: {
+      "circle-radius": raio(extra), "circle-color": "rgba(0, 0, 0, 0)",
+      "circle-stroke-width": largura, "circle-stroke-color": corAnel, "circle-stroke-opacity": ligado(estado),
+    },
+  });
+  anel("foco", 0, 1.5, cor("--color-mapa-foco"), "foco");
+  anel("selecao-dentro", 0, 2.5, cor("--color-mapa-separador", "#ffffff"), "selecionado");
+  anel("selecao-fora", 2.5, 2.5, cor("--color-mapa-selecao"), "selecionado");
+  let foco = null, marcado = null;
+  const trocar = (atual, novo, estado) => {
+    if (atual !== null) mapa.setFeatureState({ source: fonte, id: atual }, { [estado]: false });
+    if (novo !== null) mapa.setFeatureState({ source: fonte, id: novo }, { [estado]: true });
+    return novo;
+  };
+  return {
+    focar: (id) => { foco = trocar(foco, id ?? null, "foco"); },
+    marcar: (id) => { marcado = trocar(marcado, id ?? null, "selecionado"); },
+  };
+}
+
+/* ---------- anúncio, URL e links ---------- */
+
+// Uma frase curta em #mapa-anuncio (aria-live). O painel não é região viva (bug 23).
+export function anunciar(texto) {
+  const el = document.getElementById("mapa-anuncio");
+  if (!el) return;
+  el.textContent = "";
+  requestAnimationFrame(() => { el.textContent = texto; });
+}
+
+function aplicar(url, valores) {
+  for (const [k, v] of Object.entries(valores)) {
+    if (v === null || v === undefined || v === "") url.searchParams.delete(k);
+    else url.searchParams.set(k, String(v));
+  }
+  return url;
+}
+
+// A seleção substitui a URL (D4c): o Voltar desfaz filtro, não clique em município.
+export function atualizarUrl(valores) {
+  history.replaceState(history.state, "", aplicar(new URL(location.href), valores));
+}
+
+// Todo link marcado com data-mapa-recorte (Ver em lista do cabeçalho e do véu de erro, filtros)
+// leva o recorte da tela: os filtros já estão no href; aqui entram ou saem os valores dados.
+export function sincronizarLinks(valores) {
+  document.querySelectorAll("a[data-mapa-recorte]").forEach((a) => {
+    a.href = aplicar(new URL(a.href, location.href), valores).href;
+  });
+}
+
+/* ---------- folha inferior no celular (D6b) ---------- */
+
+// Abaixo de 1280 px, o painel com a seleção sobe sobre o mapa, dentro da moldura, a meia altura.
+// A alça alterna meia → cheia → recolhida → meia (clique ou arraste); o × fecha (= Esc).
+export function folha(moldura) {
+  const alca = moldura.querySelector("[data-mapa-alca]");
+  const rotulo = alca?.querySelector("[data-mapa-alca-rotulo]");
+  const PROXIMO = { meia: "cheia", cheia: "recolhida", recolhida: "meia" };
+  const definir = (estado) => {
+    moldura.dataset.folha = estado;
+    if (!alca) return;
+    alca.setAttribute("aria-expanded", String(estado !== "recolhida"));
+    if (rotulo) rotulo.textContent = estado === "cheia" ? "Recolher o painel" : "Expandir o painel";
+  };
+  alca?.addEventListener("click", () => definir(PROXIMO[moldura.dataset.folha] || "meia"));
+  // Arrastar a alça: para cima expande, para baixo recolhe.
+  let inicio = null;
+  alca?.addEventListener("pointerdown", (e) => { inicio = e.clientY; });
+  alca?.addEventListener("pointerup", (e) => {
+    if (inicio === null) return;
+    const d = e.clientY - inicio;
+    inicio = null;
+    if (Math.abs(d) < 24) return;  // toque curto: fica com o clique
+    e.preventDefault();
+    const atual = moldura.dataset.folha;
+    definir(d < 0 ? (atual === "recolhida" ? "meia" : "cheia") : (atual === "cheia" ? "meia" : "recolhida"));
+    alca.dataset.arrastou = "1";
+  });
+  alca?.addEventListener("click", (e) => {
+    if (alca.dataset.arrastou) { delete alca.dataset.arrastou; e.stopImmediatePropagation(); }
+  }, true);
+  return {
+    abrir: () => definir("meia"),
+    fechar: () => { delete moldura.dataset.folha; },
+    estreito: () => ESTREITO.matches || (document.fullscreenElement === moldura && window.innerWidth < 1280),
+  };
+}
+
+/* ---------- interação (DESIGN §3) ---------- */
+
+// Passar o mouse → prévia no cartão do canto superior esquerdo e anel de foco. Clique →
+// selecionar. Toque: 1º mostra a prévia com um botão; 2º toque, ou o botão, seleciona. Teclado:
+// foco num item do painel ([data-mapa-item]) mostra a prévia; Enter seleciona. Esc limpa a
+// seleção e devolve o foco a quem abriu. [data-mapa-limpar] equivale a Esc.
+export function interacao(mapa, { moldura, camada, previa, selecionar, limpar, marcas, selecionado }) {
+  const cartao = moldura.querySelector("[data-mapa-previa]");
+  let emFoco = null;
+  let origem = null;
+
+  const mostrar = (id, como) => {
+    marcas.focar(id);
+    emFoco = id;
+    const html = id === null ? null : previa(id, como);
+    if (cartao) {
+      cartao.hidden = !html;
+      if (html) cartao.innerHTML = html;
+    }
+    moldura.querySelectorAll("[data-mapa-item]").forEach((li) => {
+      li.toggleAttribute("data-em-foco", id !== null && li.dataset.mapaItem === String(id));
+    });
+  };
+
+  const abrir = (id, el) => {
+    origem = el || null;
+    selecionar(id, { origem });
+  };
+
+  mapa.on("mousemove", (e) => {
+    // No toque o navegador simula um mousemove antes do clique; aqui só o clique conta.
+    if (TOQUE) return;
+    const f = mapa.queryRenderedFeatures(e.point, { layers: [camada] })[0];
+    mapa.getCanvas().style.cursor = f ? "pointer" : "";
+    const id = f ? f.id : null;
+    if (id !== emFoco) mostrar(id, "mouse");
+  });
+  mapa.getCanvas().addEventListener("mouseleave", () => { if (!TOQUE) mostrar(null); });
+
+  mapa.on("click", (e) => {
+    const f = mapa.queryRenderedFeatures(e.point, { layers: [camada] })[0];
+    if (!f) { if (TOQUE) mostrar(null); return; }
+    if (TOQUE && f.id !== emFoco) return mostrar(f.id, "toque");  // 1º toque: só a prévia
+    abrir(f.id, mapa.getCanvas());
+  });
+
+  cartao?.addEventListener("click", (e) => {
+    if (e.target.closest("[data-mapa-acao]") && emFoco !== null) abrir(emFoco, mapa.getCanvas());
+  });
+
+  // Itens do painel (ranking): foco ou mouse mostram a prévia; clique ou Enter selecionam.
+  const item = (e) => e.target.closest?.("[data-mapa-item]");
+  moldura.addEventListener("focusin", (e) => { const li = item(e); if (li) mostrar(Number(li.dataset.mapaItem), "teclado"); });
+  moldura.addEventListener("mouseover", (e) => { const li = item(e); if (li && !TOQUE) mostrar(Number(li.dataset.mapaItem), "mouse"); });
+  const sair = (e) => { if (item(e) && !(e.relatedTarget && e.relatedTarget.closest?.("[data-mapa-item]"))) mostrar(null); };
+  moldura.addEventListener("focusout", sair);
+  moldura.addEventListener("mouseout", sair);
+  moldura.addEventListener("click", (e) => {
+    const li = item(e);
+    if (li && e.target.closest("a")) {
+      e.preventDefault();
+      abrir(Number(li.dataset.mapaItem), e.target.closest("a"));
+      return;
+    }
+    if (e.target.closest("[data-mapa-limpar]")) {
+      e.preventDefault();
+      fechar();
+    }
+  });
+
+  const fechar = () => {
+    if (selecionado() === null) return;
+    const voltar = origem;
+    origem = null;
+    limpar();
+    mostrar(null);
+    // Devolve o foco a quem abriu (o item do ranking ou o mapa); se ele sumiu, ao mapa.
+    const alvo = voltar && voltar.isConnected && voltar.offsetParent !== null ? voltar : mapa.getCanvas();
+    alvo.focus({ preventScroll: true });
+  };
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    if (emFoco !== null && selecionado() === null) { mostrar(null); return; }
+    fechar();
+  });
+
+  return { mostrar, fechar, lembrarOrigem: (el) => { origem = el; } };
+}
+
+/* ---------- modo apresentação (D3) ---------- */
+
+// Botão [data-fiscal-apresentacao] do cabeçalho (<c-mapa.apresentacao>): esconde o menu
+// lateral e põe o logotipo na barra (CSS .fiscal-apresentacao). Avisa o mapa para soltar os
+// gestos cooperativos.
+export function apresentacao() {
+  const botao = document.querySelector("[data-fiscal-apresentacao]");
+  if (!botao || botao.dataset.ligado) return;
+  botao.dataset.ligado = "1";
+  botao.hidden = false;
+  botao.addEventListener("click", () => {
+    const ativo = document.documentElement.classList.toggle("fiscal-apresentacao");
+    botao.setAttribute("aria-pressed", String(ativo));
+    const rotulo = botao.querySelector("[data-fiscal-apresentacao-rotulo]");
+    if (rotulo) rotulo.textContent = ativo ? "Sair da apresentação" : "Modo apresentação";
+    document.dispatchEvent(new Event("fiscal:apresentacao"));
+  });
+}
