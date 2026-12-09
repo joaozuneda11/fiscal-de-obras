@@ -12,12 +12,12 @@ from obras.models import Municipio
 
 class TelasVaziasTest(TestCase):
     def test_abrem_sem_coleta(self):
-        for nome in ("itaipu:painel", "itaipu:lista"):
+        for nome in ("itaipu:painel", "itaipu:lista", "itaipu:mapa"):
             with self.subTest(nome=nome):
                 self.assertContains(self.client.get(reverse(nome)), "python manage.py sync_itaipu")
         r = self.client.get(reverse("itaipu:mapa"))
-        self.assertEqual(r.status_code, 200)
         self.assertEqual(r.context["dados"]["municipios"], {})
+        self.assertIn("data-vazio", r.content.decode())
 
     def test_menu_tem_a_itaipu(self):
         self.assertContains(self.client.get(reverse("obras:mapa")), reverse("itaipu:painel"))
@@ -233,6 +233,8 @@ class MapaComMolduraTest(TestCase):
         self.assertIn("xl:grid-cols-[minmax(0,1fr)_var(--largura-painel)]", h)
         padrao = self.secao(h, "<section data-mapa-padrao")
         self.assertIn("Municípios com mais recursos dos convênios", padrao)
+        # Resumo em municípios, como o mapa (o valor do mapa inclui convênios do Estado com um único município).
+        self.assertRegex(padrao, r'>2</span> municípios com convênio e <span[^>]*>1</span> só com patrocínio\.')
         # Ordem por valor dos convênios; quem só tem patrocínio não entra no ranking.
         self.assertLess(padrao.index(">Foz do Iguaçu<"), padrao.index(">Cascavel<"))
         self.assertNotIn(">Curitiba<", padrao[:padrao.index("<form")])
@@ -306,6 +308,41 @@ class MapaComMolduraTest(TestCase):
 
     def test_botao_de_modo_apresentacao_no_cabecalho(self):
         self.assertIn("data-fiscal-apresentacao", self.pagina())
+
+    def test_filtro_sem_resultado_avisa_no_mapa_e_no_painel(self):
+        h = self.pagina(q="zzzzqqq")
+        self.assertIn("data-vazio", h)
+        self.assertIn("Nenhum convênio ou patrocínio com estes filtros.", self.secao(h, "<section data-mapa-padrao"))
+        self.assertRegex(h, r'<a href="\?"[^>]*>Limpar filtros</a>')
+        self.assertNotIn("Municípios com mais recursos", h)
+        self.assertNotIn("Clique", h)
+        self.assertIn(">Nenhum convênio ou patrocínio com estes filtros.</p>", h[h.index('id="mapa-anuncio"'):])
+
+    def test_filtro_sem_resultado_no_mapa_mas_com_itens_fora_dele(self):
+        arq = Arquivo.objects.get()
+        p = Publicacao.objects.create(arquivo=arq, pagina=1, linha=900, tipo="Convênio", categoria="original", numero="fora", valores={})
+        Instrumento.objects.create(conjunto="convenio", numero="fora", primeira_publicacao=p, soma=True, ano=2024, mes=5, beneficiario="Belém",
+                                   beneficiario_normalizado="belem", destino="fora_pr", valor_total=D(10), base_valor="itaipu")
+        h = self.pagina(q="Belém")
+        self.assertIn("Nenhum convênio ou patrocínio com município do PR com estes filtros.", self.secao(h, "<section data-mapa-padrao"))
+
+    def test_municipio_sem_itens(self):
+        h = self.client.get(reverse("itaipu:municipio", args=[4100103])).content.decode()
+        self.assertIn("Nenhum convênio ou patrocínio em Abatiá com estes filtros.", h)
+        self.assertIn("Ver todos os municípios", h)
+        self.assertNotIn("R$\xa00", h)
+        r = self.client.get(reverse("itaipu:mapa"), {"municipio": "4100103"})
+        h = r.content.decode()
+        self.assertIn("Nenhum convênio ou patrocínio em Abatiá com estes filtros.", self.secao(h, '<section id="painel-municipio"'))
+        self.assertEqual(r.context["dados"]["aberto"], "4100103")
+        self.assertIn('aria-live="polite">Nenhum convênio ou patrocínio em Abatiá com estes filtros.</p>', h)
+
+    def test_codigo_inexistente_da_aviso_neutro(self):
+        r = self.client.get(reverse("itaipu:mapa"), {"municipio": "9999999"})
+        h = r.content.decode()
+        self.assertIsNone(r.context["dados"]["aberto"])
+        self.assertNotIn("data-selecionado", h)
+        self.assertIn("Não há município do Paraná com o código 9999999.", self.secao(h, "<section data-mapa-padrao"))
 
     def test_legenda_com_as_cinco_faixas(self):
         h = self.pagina()

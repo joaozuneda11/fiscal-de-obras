@@ -1,8 +1,15 @@
 {% load humanize l10n obras_formato %}
 {# Estado padrão do painel do mapa (DESIGN §4, D5a): o recorte, os municípios com mais recursos dos convênios (links que abrem o painel; sem JS, recarregam com ?municipio=) e a caixa de município. É o caminho por teclado. #}
+{% if codigo_inexistente %}<p class="rounded-control bg-ink-50 px-3 py-2 text-sm text-ink-700">Não há município do Paraná com o código {{ codigo_inexistente|unlocalize }}.</p>{% endif %}
 <div>
   <p class="fiscal-painel__titulo">Paraná</p>
-  <p class="mt-0.5 text-sm text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">{{ mapa_totais.valor|reais_curto }}</span> em <span class="tabular-nums">{{ mapa_totais.n|intcomma }}</span> convênio{{ mapa_totais.n|pluralize }} com <span class="tabular-nums">{{ mapa_totais.municipios|intcomma }}</span> município{{ mapa_totais.municipios|pluralize }}{% if mapa_totais.so_patrocinio %}; <span class="tabular-nums">{{ mapa_totais.so_patrocinio|intcomma }}</span> município{{ mapa_totais.so_patrocinio|pluralize }} só com patrocínio{% endif %}{% if f.conjunto or f.destino or f.ano or f.q %}, com os filtros escolhidos{% endif %}.</p>
+  {% if vazio %}
+  <p class="mt-1 text-sm text-ink-700">{{ texto_vazio }}</p>
+  {% if coleta %}<p class="mt-2 text-sm"><a href="{% querystring conjunto=None destino=None ano=None q=None ordem=None page=None %}" data-mapa-recorte class="font-medium text-ink-800 underline underline-offset-2">Limpar filtros</a></p>
+  {% else %}<p class="mt-1 text-sm text-ink-600">Rode <code>python manage.py sync_itaipu</code> no Mac (o site da Itaipu não abre da nuvem).</p>{% endif %}
+  {% else %}
+  <p class="mt-0.5 text-sm text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">{{ mapa_totais.municipios|intcomma }}</span> município{{ mapa_totais.municipios|pluralize }} com convênio{% if mapa_totais.so_patrocinio %} e <span class="font-semibold text-ink-900 tabular-nums">{{ mapa_totais.so_patrocinio|intcomma }}</span> só com patrocínio{% endif %}{% if f.conjunto or f.destino or f.ano or f.q %}, com os filtros escolhidos{% endif %}.</p>
+  {% endif %}
 </div>
 {% if ranking %}
 <div>
@@ -18,8 +25,10 @@
   </ol>
 </div>
 {% endif %}
+{% if not vazio %}
 <form method="get" data-mapa-busca>
   {% for k, v in request.GET.items %}{% if k == "conjunto" or k == "destino" or k == "ano" or k == "q" %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
   <c-campo-select :campo="busca.municipio" uid="busca-municipio" />
   <noscript><button type="submit" class="mt-2 rounded-button border border-ink-300 bg-white px-3 py-1.5 text-sm font-medium">Ver o município</button></noscript>
 </form>
+{% endif %}

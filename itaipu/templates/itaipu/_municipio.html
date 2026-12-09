@@ -7,7 +7,7 @@
     <a href="{% querystring municipio=None page=None %}" data-mapa-limpar data-mapa-limpar-painel class="-mr-1.5 inline-flex shrink-0 items-center gap-1 rounded-control px-1.5 py-1 text-sm font-medium text-ink-600 hover:bg-ink-100 hover:text-ink-900 focus-ring"><c-icone nome="x" class="size-4" />Limpar</a>
   </div>
   <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-    <p class="text-sm text-ink-600"><strong class="text-ink-900 tabular-nums">{{ totais.convenios|reais_curto }}</strong> em {{ totais.n_convenios|intcomma }} convênio{{ totais.n_convenios|pluralize }} e <span class="tabular-nums">{{ totais.patrocinios|reais_curto }}</span> em {{ totais.n_patrocinios|intcomma }} patrocínio{{ totais.n_patrocinios|pluralize }}{% if f.ano or f.conjunto or f.destino or f.q %} com os filtros escolhidos{% endif %}.</p>
+    {% if itens %}<p class="text-sm text-ink-600"><strong class="text-ink-900 tabular-nums">{{ totais.convenios|reais_curto }}</strong> em {{ totais.n_convenios|intcomma }} convênio{{ totais.n_convenios|pluralize }} e <span class="tabular-nums">{{ totais.patrocinios|reais_curto }}</span> em {{ totais.n_patrocinios|intcomma }} patrocínio{{ totais.n_patrocinios|pluralize }}{% if f.ano or f.conjunto or f.destino or f.q %} com os filtros escolhidos{% endif %}.</p>{% else %}<span></span>{% endif %}
     <a href="{% url 'itaipu:lista' %}{% querystring municipio=cod page=None %}" class="shrink-0 text-sm font-medium text-ink-700 underline underline-offset-2 hover:text-ink-900">Ver em lista</a>
   </div>
   <p class="text-sm text-ink-600">Ver {{ municipio.nome }} em: <a href="{% url 'obras:mapa' %}?municipio={{ cod }}" class="font-medium text-ink-800 underline underline-offset-2 hover:text-ink-950">Obras federais</a> · <a href="{% url 'apontamentos:mapa' %}?municipio={{ cod }}" class="font-medium text-ink-800 underline underline-offset-2 hover:text-ink-950">Apontamentos</a></p>
@@ -21,5 +21,5 @@
 {% endif %}
 {% if itens %}<div class="divide-y divide-ink-200">{% for i in itens|slice:":30" %}{% include "itaipu/_instrumento.html" %}{% endfor %}</div>
 {% if itens|length > 30 %}<p class="pt-2 text-sm"><a href="{% url 'itaipu:lista' %}{% querystring municipio=cod page=None ordem='valor' %}" class="font-medium text-ink-900 underline underline-offset-2">Ver os {{ itens|length }} na lista</a></p>{% endif %}
-{% else %}<p class="py-4 text-sm text-ink-600">Nenhum convênio ou patrocínio aqui com estes filtros.</p>{% endif %}
+{% else %}<div class="space-y-2 py-4 text-sm text-ink-600"><p>Nenhum convênio ou patrocínio em {{ municipio.nome }} com estes filtros.</p><p><a href="{% querystring municipio=None page=None %}" data-mapa-limpar class="font-medium text-ink-800 underline underline-offset-2">Ver todos os municípios</a></p></div>{% endif %}
 {% endwith %}

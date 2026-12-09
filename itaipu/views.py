@@ -87,20 +87,27 @@ def mapa(request):
         "filtros": {k: str(v) for k, v in f.items() if k != "municipio"},
         "aberto": str(aberto.pk) if aberto else None,
     }
-    com_convenio = [m for m in municipios.values() if m["valor"] > 0]
-    ctx["mapa_totais"] = {
-        "valor": sum(m["valor"] for m in com_convenio), "n": sum(m["n"] for m in com_convenio),
-        "municipios": len(com_convenio), "so_patrocinio": len(municipios) - len(com_convenio),
-    }
+    com_convenio = sum(1 for m in municipios.values() if m["valor"] > 0)
+    ctx["mapa_totais"] = {"municipios": com_convenio, "so_patrocinio": len(municipios) - com_convenio}
     ctx["ranking"] = sorted(
         ({"cod": cod, "nome": m["nome"], "valor": m["valor"], "n": m["n"]} for cod, m in municipios.items() if m["valor"] > 0),
         key=lambda m: (-m["valor"], m["nome"]),
     )[:RANKING]
     ctx["faixas"] = FAIXAS
     ctx["busca"] = BuscaMunicipio(initial={"municipio": aberto.pk if aberto else None})
+    ctx["codigo_inexistente"] = f["municipio"] if "municipio" in f and not aberto else None
+    # Recorte sem município no mapa: aviso no mapa, no painel e no anúncio (DESIGN §6). Se há itens
+    # fora do mapa (Estado, fora do PR, sem local), o aviso diz que falta só o município do PR.
+    ctx["vazio"] = not municipios
+    if not ctx["coleta"]:
+        ctx["texto_vazio"] = "Ainda não há dados da Itaipu."
+    elif ctx["totais"]["n_convenios"] or ctx["totais"]["n_patrocinios"]:
+        ctx["texto_vazio"] = "Nenhum convênio ou patrocínio com município do PR com estes filtros."
+    else:
+        ctx["texto_vazio"] = "Nenhum convênio ou patrocínio com estes filtros."
     # #mapa-anuncio: o recorte; com município aberto, o município. O JS volta à frase do recorte ao limpar.
     n = len(municipios)
-    geral = f"Mostrando {_plural(n, 'município', 'municípios')} com convênios ou patrocínios da Itaipu."
+    geral = ctx["texto_vazio"] if ctx["vazio"] else f"Mostrando {_plural(n, 'município', 'municípios')} com convênios ou patrocínios da Itaipu."
     ctx["dados"]["anuncio"] = ctx["anuncio"] = geral
     if aberto:
         ctx["painel"] = _painel_municipio(aberto, request.GET)
