@@ -114,3 +114,26 @@ class TelasTest(TestCase):
         r = self.client.get(reverse("apontamentos:lista"), {"municipio": "4104055"})
         self.assertContains(r, "Apontamentos em Cantagalo")
         self.assertNotContains(r, "https://exemplo.gov.br/2")
+
+
+class TokensDoMapaTest(TestCase):
+    """Tokens da padronização dos mapas (docs/ui/DESIGN.md §10), lidos do CSS compilado que vai ao site."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        from django.conf import settings
+        cls.css = (settings.BASE_DIR / "obras/static/obras/css/app.css").read_text()
+
+    def test_tce_pr_em_teal_fora_da_paleta_de_situacao(self):
+        # D8: o laranja do TCE-PR se confundia com "atrasada"; o TCU continua índigo e "os dois", fúcsia.
+        self.assertIn("--color-fonte-tcepr:var(--color-teal-700)", self.css)
+        self.assertIn("--color-fonte-tcu:var(--color-indigo-600)", self.css)
+        self.assertIn("--color-fonte-ambos:var(--color-fuchsia-700)", self.css)
+
+    def test_tokens_de_layout_e_de_cor_dos_mapas(self):
+        for token in ("--largura-painel:24rem", "--altura-topo:", "--altura-painel:", "--shadow-overlay:",
+                      "--color-mapa-selecao:", "--color-mapa-foco:", "--color-mapa-limite-municipio:",
+                      "--color-mapa-separador:", "--color-mapa-magnitude:"):
+            self.assertIn(token, self.css)
+        self.assertNotIn("--fiscal-calor", self.css)  # sem leitor (04 #11)

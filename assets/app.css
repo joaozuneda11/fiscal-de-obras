@@ -32,6 +32,9 @@
   --color-accent-content: var(--color-slate-600);
 
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Elevação única dos painéis sobre o mapa (prévia, legenda, folha do celular). */
+  --shadow-overlay: 0 1px 2px rgb(15 23 42 / 0.10), 0 6px 16px -4px rgb(15 23 42 / 0.16);
 }
 
 /* static: sempre emitidas, porque o mapa (JS) lê estas cores. */
@@ -45,19 +48,31 @@
   --color-cat-concluida: var(--color-green-600);
   --color-cat-cancelada: var(--color-white);
   --color-cat-outra: var(--color-slate-400);
-  /* Mapa de apontamentos: cor por tribunal (o vermelho fica reservado às obras paradas). */
-  --color-fonte-tcepr: var(--color-amber-600);
+  /* Cor por tribunal. Vermelho e laranja ficam reservados à situação das obras (parada e
+     atrasada); o TCE-PR sai do âmbar para o teal (DESIGN D8). */
+  --color-fonte-tcepr: var(--color-teal-700);
   --color-fonte-tcu: var(--color-indigo-600);
   --color-fonte-ambos: var(--color-fuchsia-700);
-}
 
-/* Cores do mapa lidas pelo JS (mapa.js): borda dos pontos, contorno, mapa de calor. */
-:root {
-  --fiscal-borda: var(--color-white);
-  --fiscal-texto: var(--color-slate-900);
-  --fiscal-contorno: var(--color-slate-700);
-  --fiscal-calor: var(--color-slate-700);
-  --fiscal-limite-municipio: var(--color-slate-500);
+  /* Mapas (DESIGN §10). Ardósia é contexto e quantidade neutra; a seleção é um anel duplo
+     (separador por dentro, --color-mapa-selecao por fora), legível só pela luminosidade. */
+  --color-mapa-limite-municipio: var(--color-slate-400);
+  --color-mapa-limite-estado: var(--color-slate-600);
+  --color-mapa-separador: var(--color-white);
+  --color-mapa-zero: var(--color-white);
+  --color-mapa-sem-dado: var(--color-slate-100);
+  --color-mapa-faixa-1: var(--color-slate-300);
+  --color-mapa-faixa-2: var(--color-slate-400);
+  --color-mapa-faixa-3: var(--color-slate-500);
+  --color-mapa-faixa-4: var(--color-slate-700);
+  --color-mapa-magnitude: var(--color-slate-700);
+  --color-mapa-selecao: var(--color-slate-950);
+  --color-mapa-foco: var(--color-slate-900);
+
+  /* Moldura dos mapas: largura do painel, altura da barra fixa e altura útil do painel. */
+  --largura-painel: 24rem;
+  --altura-topo: 5rem;
+  --altura-painel: min(calc(100dvh - 8rem), 48rem);
 }
 
 /* Anel de foco: o do kit (accent a 30 %) fica a 1,8:1 sobre o branco. Sólido, em ink-900 e
@@ -71,8 +86,8 @@
 }
 
 @layer base {
-  /* A barra superior é fixa (h-16): o foco e as âncoras param abaixo dela, não por baixo. */
-  html { color: var(--color-ink-800); background: var(--color-bg); scroll-padding-top: 4rem; }
+  /* A barra superior é fixa (h-16): o foco e as âncoras param abaixo dela (com folga), não por baixo. */
+  html { color: var(--color-ink-800); background: var(--color-bg); scroll-padding-top: var(--altura-topo); }
   [x-cloak] { display: none !important; }
 }
 
@@ -124,7 +139,7 @@
     padding: 0.75rem 0.875rem;
     border-radius: var(--radius-box);
     background: white;
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.10), 0 6px 16px -4px rgb(15 23 42 / 0.16);
+    box-shadow: var(--shadow-overlay);
     color: var(--color-ink-800);
     font-size: var(--text-sm);
     line-height: 1.4;
