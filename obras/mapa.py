@@ -51,7 +51,8 @@ def _por_municipio(qs):
         m = municipios.setdefault(linha["municipio_id"], {"nome": linha["municipio__nome"], "c": {}, "v": {}})
         m["c"][linha["categoria"]] = linha["n"]
         # Reais inteiros bastam para colorir e para "R$ 12,3 mi"; o valor exato está na lista.
-        m["v"][linha["categoria"]] = int(linha["v"] or 0)
+        # Nenhuma obra da situação com valor informado: null, não 0 (o mapa pinta "sem valor", bug 28).
+        m["v"][linha["categoria"]] = None if linha["v"] is None else int(linha["v"])
     return municipios
 
 

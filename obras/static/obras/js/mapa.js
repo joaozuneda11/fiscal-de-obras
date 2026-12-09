@@ -13,12 +13,17 @@ const ROTULOS = {
   em_execucao: ["em execução", "em execução"], cadastrada: ["cadastrada", "cadastradas"],
   concluida: ["concluída", "concluídas"], cancelada: ["cancelada", "canceladas"], outra: ["outra situação", "outras situações"],
 };
-// Faixas dos municípios em ardósia: a cor fica reservada às situações das obras.
-const FAIXAS = ["#e2e8f0", "#cbd5e1", "#94a3b8", "#64748b"];
-const SEM_OBRA = "#f8fafc";
-// Com menos faixas, os tons se espalham pela rampa em vez de ficar só nos escuros.
-const TONS = { 1: [2], 2: [1, 3], 3: [0, 2, 3], 4: [0, 1, 2, 3] };
-const tons = (k) => (TONS[k] || []).map((i) => FAIXAS[i]);
+// Coroplético em ardósia (a cor fica reservada às situações das obras), com cortes fixos: o mesmo
+// tom quer dizer o mesmo valor em qualquer filtro, como o tamanho dos círculos nos outros mapas (D7).
+// Nº de obras: 1 / 2–3 / 4–9 / 10+ (04 §10.2). Valor previsto: até R$ 1 mi / 1–5 mi / 5–20 mi /
+// 20 mi+, perto dos quartis dos municípios com obra no filtro padrão (mediana R$ 0,9 mi) e em
+// "Todas" (3º quartil R$ 20 mi). Zero e "sem valor informado" são classes à parte (bug 28).
+const CORTES = {
+  n: [{ de: 1, rotulo: "1" }, { de: 2, rotulo: "2–3" }, { de: 4, rotulo: "4–9" }, { de: 10, rotulo: "10+" }],
+  v: [{ de: 1, rotulo: "até 1 mi" }, { de: 1e6, rotulo: "1–5 mi" }, { de: 5e6, rotulo: "5–20 mi" }, { de: 2e7, rotulo: "20 mi+" }],
+};
+// Opacidade do coroplético na vista do estado (até o zoom 8); a legenda pinta as amostras assim (04 #9).
+const OPACIDADE = 0.78;
 
 let mapa, malha, dados, moldura, cartao, controle, marcas, balao, legenda, painel;
 let metrica = "n";             // colorir municípios por quantidade ("n") ou valor previsto ("v")
@@ -78,36 +83,42 @@ function pontosGeoJSON() {
   return { type: "FeatureCollection", features };
 }
 
-// Contagem e valor do município só com as situações visíveis.
+// Contagem e valor do município só com as situações visíveis. semValor: tem obra, mas nenhuma
+// com valor previsto informado (o servidor manda null, não 0).
 function doMunicipio(cod) {
   const m = dados.municipios[String(cod)];
-  const r = { n: 0, v: 0, c: {} };
+  const r = { n: 0, v: 0, c: {}, semValor: false };
   if (!m) return r;
+  let comValor = false;
   for (const c of ORDEM) {
     if (!m.c[c] || ocultas.has(c)) continue;
     r.c[c] = m.c[c];
     r.n += m.c[c];
-    r.v += m.v[c] || 0;
+    if (m.v[c] !== null && m.v[c] !== undefined) { r.v += m.v[c]; comValor = true; }
   }
+  r.semValor = r.n > 0 && !comValor;
   return r;
 }
 
-// Limites "redondos" das faixas, pelos quartis dos municípios com obra.
-function limitesFaixas(valores) {
-  const v = valores.filter((x) => x > 0).sort((a, b) => a - b);
-  if (!v.length) return [];
-  const redondo = (x, arredondar = Math.round) => {
-    if (metrica === "n") return Math.max(1, Math.round(x));
-    const base = 10 ** Math.floor(Math.log10(x));
-    return arredondar(x / base) * base;
-  };
-  // A 1ª faixa arredonda para baixo: R$ 160 viraria R$ 200 e ficaria com a cor do zero.
-  const limites = [redondo(v[0], Math.floor)];
-  for (const q of [0.5, 0.8, 0.95]) {
-    const x = redondo(v[Math.min(v.length - 1, Math.floor(q * v.length))]);
-    if (x > limites[limites.length - 1]) limites.push(x);
-  }
-  return limites;
+// Cor composta como o mapa pinta: a cor a OPACIDADE sobre o fundo do mapa.
+function naOpacidade(rgb, fundo) {
+  const [a, b] = [rgb, fundo].map((c) => c.match(/\d+/g).slice(0, 3).map(Number));
+  return `rgb(${a.map((x, i) => Math.round(x * OPACIDADE + b[i] * (1 - OPACIDADE))).join(", ")})`;
+}
+
+// Hachura do "sem valor informado": traço diagonal num quadrado de 8 px, por cima da cor própria.
+function hachura() {
+  const t = document.createElement("canvas");
+  t.width = t.height = 8;
+  const g = t.getContext("2d");
+  g.strokeStyle = cor("--color-mapa-limite-municipio");
+  g.lineWidth = 1.25;
+  g.beginPath();
+  g.moveTo(-2, 10); g.lineTo(10, -2);
+  g.moveTo(-2, 2); g.lineTo(2, -2);
+  g.moveTo(6, 10); g.lineTo(10, 6);
+  g.stroke();
+  return g.getImageData(0, 0, 8, 8);
 }
 
 /* ---------- camadas ---------- */
@@ -126,11 +137,17 @@ function adicionarCamadas() {
     id: "municipios", type: "fill", source: "municipios",
     // De perto, as faixas clareiam para as ruas aparecerem.
     paint: {
-      "fill-color": SEM_OBRA,
+      "fill-color": cor("--color-mapa-zero", "#ffffff"),
       "fill-opacity": ["interpolate", ["linear"], ["zoom"],
-        8, ["case", ["boolean", ["feature-state", "foco"], false], 0.95, 0.78],
+        8, ["case", ["boolean", ["feature-state", "foco"], false], 0.95, OPACIDADE],
         12, ["case", ["boolean", ["feature-state", "foco"], false], 0.6, 0.4]],
     },
+  }, "municipios-linha");
+  // "Sem valor informado" (modo valor): hachura por cima da cor própria, para não parecer zero.
+  mapa.addImage("hachura", hachura());
+  mapa.addLayer({
+    id: "municipios-sem-valor", type: "fill", source: "municipios",
+    paint: { "fill-pattern": "hachura", "fill-opacity": ["case", ["boolean", ["feature-state", "semValor"], false], 0.9, 0] },
   }, "municipios-linha");
   // Foco (passar o mouse, teclado) e seleção com o anel duplo comum, por baixo dos nomes.
   marcas = selecao(mapa, { fonte: "municipios", geometria: "poligono", antes });
@@ -169,23 +186,23 @@ function adicionarCamadas() {
   });
 }
 
+const coresFaixas = () => [1, 2, 3, 4].map((i) => cor(`--color-mapa-faixa-${i}`));
+
 function pintarMunicipios() {
   if (!mapa.getSource("municipios")) return;
-  const valores = [];
   // Sem removeFeatureState: o foco e a seleção moram no mesmo feature-state.
   for (const f of malha.features) {
     const cod = f.properties.cod_ibge;
     const m = doMunicipio(cod);
-    const valor = metrica === "n" ? m.n : m.v;
-    valores.push(valor);
-    mapa.setFeatureState({ source: "municipios", id: cod }, { valor });
+    const semValor = metrica === "v" && m.semValor;
+    mapa.setFeatureState({ source: "municipios", id: cod }, { valor: metrica === "n" ? m.n : m.v, semValor });
   }
-  const limites = limitesFaixas(valores);
-  const expressao = ["step", ["coalesce", ["feature-state", "valor"], 0], SEM_OBRA];
-  const cores = tons(limites.length);
-  limites.forEach((l, i) => expressao.push(l, cores[i]));
-  mapa.setPaintProperty("municipios", "fill-color", limites.length ? expressao : SEM_OBRA);
-  desenharEscala(limites);
+  const cores = coresFaixas();
+  const passos = ["step", ["coalesce", ["feature-state", "valor"], 0], cor("--color-mapa-zero", "#ffffff")];
+  CORTES[metrica].forEach((c, i) => passos.push(c.de, cores[i]));
+  mapa.setPaintProperty("municipios", "fill-color",
+    ["case", ["boolean", ["feature-state", "semValor"], false], cor("--color-mapa-sem-dado"), passos]);
+  desenharEscala();
 }
 
 /* ---------- prévia (canto superior esquerdo) ---------- */
@@ -218,7 +235,7 @@ function previa(id, como) {
   const tambem = t ? `; <span class="tabular-nums">${numero(t)}</span> ${m.n ? "também " : ""}${t === 1 ? "passa" : "passam"} por aqui` : "";
   return `<p class="fiscal-painel__titulo">${escapar(nome)}</p>
     ${m.n ? `<p class="mt-0.5 text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">${numero(m.n)}</span> ${m.n === 1 ? "obra" : "obras"} com sede aqui${tambem}</p>
-      <p class="text-ink-600"><span class="tabular-nums">${reais(m.v)}</span> previstos</p>
+      <p class="text-ink-600">${m.semValor ? "Valor previsto não informado" : `<span class="tabular-nums">${reais(m.v)}</span> previstos`}</p>
       <div class="mt-2">${barra(m.c, m.n)}</div><div class="mt-2">${listaContagens(m.c)}</div>`
       : `<p class="mt-0.5 text-ink-600">${t ? `Nenhuma obra com sede aqui${tambem}.` : "Nenhuma obra com estes filtros."}</p>`}${acao}`;
 }
@@ -305,18 +322,17 @@ function desenharSituacoes() {
   }).join("") : '<p class="text-ink-600">Nenhuma obra com estes filtros.</p>';
 }
 
-function desenharEscala(limites) {
-  const cores = tons(limites.length);
-  // Quantidade: faixas fechadas ("3–5"). Valor: só o piso de cada faixa ("300 mil"), que cabe.
-  const faixas = [`<span style="--fiscal-faixa:${SEM_OBRA}">0</span>`].concat(limites.map((l, i) => {
-    const proximo = limites[i + 1];
-    let texto;
-    if (metrica === "v") texto = reais(l).replace("R$ ", "") + (proximo === undefined ? "+" : "");
-    else if (proximo === undefined) texto = numero(l) + "+";
-    else texto = proximo - l === 1 ? numero(l) : numero(l) + "–" + numero(proximo - 1);
-    return `<span style="--fiscal-faixa:${cores[i]}">${texto}</span>`;
-  }));
-  legenda.querySelector("[data-escala]").innerHTML = faixas.join("");
+// Faixas fixas, depois "nenhuma obra" e, no modo valor, "sem valor informado", como itens à parte
+// (DESIGN §8). As amostras saem na opacidade em que o mapa pinta, sobre o fundo dele.
+function desenharEscala() {
+  const fundo = "rgb(242, 243, 240)";  // fundo do Positron (04 §1)
+  const amostra = (c) => naOpacidade(c, fundo);
+  const cores = coresFaixas();
+  legenda.querySelector("[data-escala]").innerHTML = CORTES[metrica]
+    .map((c, i) => `<span style="--fiscal-faixa:${amostra(cores[i])}">${c.rotulo}</span>`).join("");
+  legenda.querySelector("[data-classes]").innerHTML =
+    `<p class="fiscal-legenda__linha"><span class="fiscal-amostra-area" style="--fiscal-faixa:${amostra(cor("--color-mapa-zero", "#ffffff"))}" aria-hidden="true"></span>Nenhuma obra</p>`
+    + (metrica === "v" ? `<p class="fiscal-legenda__linha"><span class="fiscal-amostra-area fiscal-amostra-area--sem-valor" style="--fiscal-faixa:${amostra(cor("--color-mapa-sem-dado"))}" aria-hidden="true"></span>Obras sem valor informado</p>` : "");
 }
 
 function ligarLegenda() {

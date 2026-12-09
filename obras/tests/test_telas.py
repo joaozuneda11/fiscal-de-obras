@@ -434,5 +434,11 @@ class PainelMunicipioTest(TestCase):
         self.assertContains(r, "Ver todos os municípios")
         self.assertNotContains(r, "Ver só este município")
 
+    def test_mapa_separa_valor_nao_informado_de_zero(self):
+        # Bug 28: obra sem valor previsto não pode virar "R$ 0" no coroplético de valor.
+        r = self.client.get(reverse("obras:mapa"), {"categoria": "todas"})
+        santa_cruz = r.context["dados_mapa"]["municipios"]["4123303"]
+        self.assertEqual(santa_cruz["v"], {"parada": 289394, "atrasada": None})
+
     def test_codigo_inexistente_da_404(self):
         self.assertEqual(self.painel(9999999).status_code, 404)
