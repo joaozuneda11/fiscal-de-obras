@@ -1,0 +1,9 @@
+<c-vars titulo />
+{# Legenda padrão dos mapas (DESIGN §8): título com medida e unidade, depois cor, tamanho, seleção e nota de local, nessa ordem. Aberta a partir de 40rem (mapa-base.js fecha no celular). #}
+<details open>
+  <summary>Legenda <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4 text-ink-500" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+  <div class="mt-2 space-y-3">
+    <p class="fiscal-legenda__titulo">{{ titulo }}</p>
+    {{ slot }}
+  </div>
+</details>

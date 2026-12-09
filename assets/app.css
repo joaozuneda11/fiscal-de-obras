@@ -226,6 +226,138 @@
   .fiscal-ranking__linha:hover, .fiscal-ranking__linha:focus-visible { background: var(--color-ink-50); }
   .fiscal-ranking__barra { display: flex; height: 0.375rem; overflow: hidden; border-radius: 9999px; background: var(--color-ink-100); }
 
+  /* Moldura comum dos mapas (<c-mapa.moldura>, DESIGN §1). Abaixo de 1280 px: mapa, painel e
+     rodapé empilhados; a partir de 1280 px, o painel ao lado, fixo ao rolar e com rolagem própria. */
+  .fiscal-moldura { position: relative; grid-template-areas: "mapa" "painel" "rodape"; }
+  .fiscal-moldura__mapa {
+    grid-area: mapa;
+    position: relative;
+    overflow: hidden;
+    border: 1px solid var(--color-box-border);
+    border-radius: var(--radius-box);
+    background: white;
+    box-shadow: var(--shadow-box);
+  }
+  .fiscal-moldura__painel { grid-area: painel; min-width: 0; }
+  .fiscal-moldura__rodape { grid-area: rodape; min-width: 0; }
+  .fiscal-moldura__rolagem {
+    padding: 1rem;
+    border: 1px solid var(--color-box-border);
+    border-radius: var(--radius-box);
+    background: var(--color-surface, white);
+    box-shadow: var(--shadow-box);
+    overscroll-behavior: contain;
+  }
+  @media (min-width: 80rem) {
+    .fiscal-moldura { grid-template-areas: "mapa painel" "rodape painel"; }
+    .fiscal-moldura__painel { position: sticky; top: var(--altura-topo); }
+    .fiscal-moldura__rolagem { max-height: var(--altura-painel); }
+  }
+
+  /* Antes do JS, prévia e legenda já ficam nos cantos de cima; o mapa-base.js as passa para os
+     cantos do MapLibre (que as levam para a tela cheia). */
+  .fiscal-sobre-mapa { position: absolute; top: 10px; z-index: 2; }
+  .fiscal-previa.fiscal-sobre-mapa { left: 10px; }
+  .fiscal-legenda.fiscal-sobre-mapa { right: 10px; }
+  .fiscal-previa[hidden] { display: none; }
+
+  /* Véus de estado (DESIGN §6): carregando e erro cobrem o mapa; o vazio é um aviso no centro. */
+  .fiscal-veu {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    display: none;
+    place-content: center;
+    justify-items: center;
+    gap: 0.375rem;
+    padding: 1.5rem;
+    background: color-mix(in srgb, white 70%, transparent);
+    color: var(--color-ink-700);
+    font-size: var(--text-sm);
+    text-align: center;
+    text-wrap: balance;
+  }
+  .fiscal-moldura[data-estado="carregando"] .fiscal-veu--carregando { display: grid; font-weight: 500; color: var(--color-ink-900); }
+  .fiscal-moldura[data-estado="erro"] .fiscal-veu--erro { display: grid; background: var(--color-slate-50); }
+  .fiscal-moldura[data-vazio]:not([data-estado="carregando"], [data-estado="erro"]) .fiscal-veu--vazio {
+    display: grid;
+    inset: 50% auto auto 50%;
+    width: min(20rem, calc(100% - 2rem));
+    translate: -50% -50%;
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius-box);
+    background: white;
+    box-shadow: var(--shadow-overlay);
+  }
+
+  /* Folha inferior do celular (D6): abaixo de 1280 px, o painel com um município aberto sobe sobre
+     a metade de baixo do mapa, dentro da moldura. contain: size impede que a lista estique a linha
+     da grade; a altura vem do estado (meia, cheia, recolhida). */
+  .fiscal-folha__barra { display: none; }
+  @media (max-width: 79.98rem) {
+    .fiscal-moldura[data-folha="meia"] { --altura-folha: 55%; }
+    .fiscal-moldura[data-folha="cheia"] { --altura-folha: calc(100% - 3rem); }
+    .fiscal-moldura[data-folha="recolhida"] { --altura-folha: 6.5rem; }
+    .fiscal-moldura[data-folha] .fiscal-moldura__painel {
+      grid-area: mapa;
+      align-self: end;
+      z-index: 4;
+      display: flex;
+      flex-direction: column;
+      height: var(--altura-folha);
+      margin: 0 1px 1px;
+      contain: size;
+      overflow: hidden;
+      border-radius: var(--radius-box) var(--radius-box) calc(var(--radius-box) - 1px) calc(var(--radius-box) - 1px);
+      background: white;
+      box-shadow: 0 -1px 2px rgb(15 23 42 / 0.08), 0 -10px 24px -8px rgb(15 23 42 / 0.22);
+      transition: height 220ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .fiscal-moldura[data-folha] .fiscal-folha__barra { display: flex; flex: none; align-items: center; gap: 0.25rem; padding: 0.25rem 0.375rem 0 0.75rem; }
+    .fiscal-moldura[data-folha] .fiscal-moldura__rolagem { flex: 1; min-height: 0; padding-top: 0.25rem; border: 0; border-radius: 0; box-shadow: none; }
+    .fiscal-moldura[data-folha] [data-mapa-limpar-painel] { display: none; }
+    /* Os controles de baixo sobem junto com a folha, para não ficarem por baixo dela. */
+    .fiscal-moldura[data-folha] .maplibregl-ctrl-bottom-left,
+    .fiscal-moldura[data-folha] .maplibregl-ctrl-bottom-right { bottom: var(--altura-folha); transition: bottom 220ms cubic-bezier(0.16, 1, 0.3, 1); }
+    .fiscal-moldura[data-folha="cheia"] .maplibregl-ctrl-bottom-left,
+    .fiscal-moldura[data-folha="cheia"] .maplibregl-ctrl-bottom-right { visibility: hidden; }
+  }
+  .fiscal-folha__alca { display: grid; flex: 1; place-items: center; height: 2.75rem; border-radius: 0.5rem; cursor: grab; touch-action: none; }
+  .fiscal-folha__pega { width: 2.5rem; height: 0.3125rem; border-radius: 9999px; background: var(--color-ink-300); }
+  .fiscal-folha__alca:hover .fiscal-folha__pega { background: var(--color-ink-400); }
+  .fiscal-folha__fechar { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 0.5rem; color: var(--color-ink-600); }
+  .fiscal-folha__fechar:hover { background: var(--color-ink-100); color: var(--color-ink-900); }
+
+  /* Tela cheia da moldura inteira (bug 10): mapa na altura da tela e o painel junto. */
+  .fiscal-moldura:fullscreen { overflow-y: auto; align-items: stretch; gap: 0; background: var(--color-bg, white); }
+  .fiscal-moldura:fullscreen .fiscal-mapa { height: 100dvh; }
+  .fiscal-moldura:fullscreen .fiscal-moldura__mapa { border: 0; border-radius: 0; box-shadow: none; }
+  .fiscal-moldura:fullscreen .fiscal-moldura__rodape { display: none; }
+  @media (min-width: 80rem) {
+    .fiscal-moldura:fullscreen { overflow: hidden; grid-template-rows: 100dvh; grid-template-areas: "mapa painel"; }
+    .fiscal-moldura:fullscreen .fiscal-moldura__painel { position: static; height: 100dvh; }
+    .fiscal-moldura:fullscreen .fiscal-moldura__rolagem { height: 100%; max-height: none; border-width: 0 0 0 1px; border-radius: 0; box-shadow: none; }
+  }
+
+  /* Prévia (canto superior esquerdo) e partes da legenda padrão (DESIGN §8). */
+  .fiscal-previa__acao { margin-top: 0.625rem; width: 100%; min-height: 2.75rem; border-radius: var(--radius-button, 0.5rem); background: var(--color-ink-900); color: white; font-weight: 500; }
+  .fiscal-previa__acao:hover { background: var(--color-ink-800); }
+  .fiscal-legenda__titulo { color: var(--color-ink-900); font-weight: 600; text-wrap: balance; }
+  .fiscal-legenda__rotulo-grupo { margin-bottom: 0.25rem; color: var(--color-ink-500); font-size: var(--text-xs); }
+  .fiscal-legenda__linha { display: flex; align-items: center; gap: 0.625rem; color: var(--color-ink-700); }
+  .fiscal-cor--tcepr { --fiscal-cor: var(--color-fonte-tcepr); }
+  .fiscal-cor--tcu { --fiscal-cor: var(--color-fonte-tcu); }
+  .fiscal-cor--ambos { --fiscal-cor: var(--color-fonte-ambos); }
+  /* Escala de tamanho: um círculo por faixa, no raio do mapa em zoom 6,5, com o valor embaixo. */
+  .fiscal-faixas { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; align-items: end; gap: 0.25rem; }
+  .fiscal-faixas > span { display: grid; justify-items: center; gap: 0.25rem; min-width: 0; color: var(--color-ink-600); font-size: var(--text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .fiscal-faixas__circulo { width: calc(2 * var(--raio)); height: calc(2 * var(--raio)); border-radius: 9999px; background: var(--color-ink-400); box-shadow: 0 0 0 1.25px white, 0 0 0 2.25px var(--color-ink-200); }
+  /* Amostra do anel de seleção: branco por dentro, --color-mapa-selecao por fora, como no mapa. */
+  .fiscal-amostra-selecao { flex: none; width: 0.875rem; height: 0.875rem; margin: 5px; border-radius: 9999px; background: var(--color-ink-400); box-shadow: 0 0 0 2.5px white, 0 0 0 5px var(--color-mapa-selecao); }
+
+  /* Ranking do painel dos mapas de círculos: a linha inteira é o link; acende junto com o mapa. */
+  [data-mapa-item][data-em-foco] > a { background: var(--color-ink-50); }
+
   /* Balão da obra (conteúdo de /obras/<id>/resumo/). */
   .fiscal-resumo dl { display: grid; gap: 0.25rem; margin: 0; }
   .fiscal-resumo dl > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 0.5rem; }
@@ -257,6 +389,7 @@
 .fiscal-mapa .maplibregl-cooperative-gesture-screen { font-size: var(--text-lg); }
 @media (prefers-reduced-motion: reduce) {
   .fiscal-grupo__anel, .fiscal-legenda summary svg { transition: none; }
+  .fiscal-moldura .fiscal-moldura__painel, .fiscal-moldura .maplibregl-ctrl-bottom-left, .fiscal-moldura .maplibregl-ctrl-bottom-right { transition: none !important; }
 }
 
 /* Modo apresentação: esconde o menu lateral; o espaço do logotipo vai para a barra superior. */

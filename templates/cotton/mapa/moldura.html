@@ -1,0 +1,37 @@
+<c-vars id rotulo malha url_lista anuncio="" texto_vazio="" url_limpar="?" :vazio="False" :selecionado="False" />
+{% comment %}
+Moldura comum dos mapas (docs/ui/DESIGN.md §1, §4, §6 e §7). Desenha a grade (mapa + painel de
+--largura-painel), a prévia e a legenda (que o mapa-base.js põe nos cantos de cima), os véus de
+carregando, erro e vazio, o painel com o estado padrão e o selecionado, a folha do celular, o
+rodapé e o anúncio para leitor de tela. A tela cheia leva a moldura inteira.
+Slots: legenda, painel_padrao, painel_selecionado, rodape.
+{% endcomment %}
+<div data-mapa-moldura class="fiscal-moldura grid items-start gap-x-6 gap-y-3 xl:grid-cols-[minmax(0,1fr)_var(--largura-painel)]"{% if vazio %} data-vazio{% endif %}{% if selecionado %} data-selecionado data-folha="meia"{% endif %}>
+  <div class="fiscal-moldura__mapa">
+    <div id="{{ id }}" data-mapa class="fiscal-mapa" data-malha="{{ malha }}" role="region" aria-label="{{ rotulo }}"></div>
+    <div data-mapa-previa class="fiscal-painel fiscal-previa fiscal-sobre-mapa" hidden></div>
+    {% if legenda %}<div data-mapa-legenda class="fiscal-painel fiscal-legenda fiscal-sobre-mapa">{{ legenda }}</div>{% endif %}
+    <div class="fiscal-veu fiscal-veu--carregando"><p>Carregando o mapa…</p></div>
+    <div class="fiscal-veu fiscal-veu--erro">
+      <p class="font-semibold text-ink-900">Não foi possível carregar o mapa.</p>
+      <a href="{{ url_lista }}" data-mapa-recorte class="font-medium text-ink-800 underline underline-offset-2">Ver os mesmos dados na lista</a>
+    </div>
+    <div class="fiscal-veu fiscal-veu--vazio">
+      <p class="font-semibold text-ink-900">{{ texto_vazio }}</p>
+      <a href="{{ url_limpar }}" data-mapa-recorte class="font-medium text-ink-800 underline underline-offset-2">Limpar filtros</a>
+    </div>
+  </div>
+  <aside data-mapa-painel class="fiscal-moldura__painel" aria-label="Painel do mapa">
+    {# Barra da folha inferior: só aparece abaixo de 1280 px, com um município aberto. #}
+    <div class="fiscal-folha__barra">
+      <button type="button" data-mapa-alca aria-expanded="true" class="fiscal-folha__alca focus-ring"><span class="fiscal-folha__pega" aria-hidden="true"></span><span data-mapa-alca-rotulo class="sr-only">Expandir o painel</span></button>
+      <button type="button" data-mapa-limpar class="fiscal-folha__fechar focus-ring" aria-label="Fechar o painel"><c-icone nome="x" class="size-5" /></button>
+    </div>
+    <div data-mapa-rolagem class="relative fiscal-moldura__rolagem overflow-y-auto">
+      <section data-mapa-padrao class="space-y-5"{% if selecionado %} hidden{% endif %}>{{ painel_padrao }}</section>
+      <section id="painel-municipio" data-mapa-selecao tabindex="-1" class="outline-none"{% if not selecionado %} hidden{% endif %}>{{ painel_selecionado }}</section>
+    </div>
+  </aside>
+  {% if rodape %}<div class="fiscal-moldura__rodape">{{ rodape }}</div>{% endif %}
+  <p id="mapa-anuncio" class="sr-only" aria-live="polite">{{ anuncio }}</p>
+</div>
