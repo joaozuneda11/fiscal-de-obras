@@ -1,6 +1,21 @@
 # DESIGN — Fiscal de Obras
 
-Contrato de interface. Esta versão tem só a seção **Mapas**. É uma **proposta para aprovação** (F2): nada foi implementado. Onde o texto diz "**→ Dn**", o ponto depende de uma decisão do usuário, listada no fim, com prós e contras.
+Contrato de interface. Esta versão tem só a seção **Mapas**. Aprovado pelo usuário em 2026-12-08, junto com as decisões abaixo. Onde o texto diz "**→ Dn**", vale a decisão registrada no quadro.
+
+### Decisões tomadas (2026-12-08)
+| | Decisão | Escolha |
+|---|---|---|
+| D1 | O que o clique faz | **(a) abre o painel nos três**; no mapa de obras, o painel do município tem "Ver só este município", que filtra |
+| D2 | Trocar de mapa | **(b) o município vai junto pela URL**; o enquadramento não |
+| D4 | Histórico | **(c) empilhar os filtros, substituir a seleção**: o Voltar desfaz filtro, e clicar em município não cria entrada |
+| D5 | Lista de municípios | **(a) "Municípios com mais …" e uma caixa de busca no estado padrão do painel dos três** |
+| D6 | Celular, < 1280 px | **(b) folha inferior sobre o mapa** |
+| D7 | Tamanho dos círculos | **(b) 5 faixas fixas**, os mesmos raios nos dois mapas, crescendo com o zoom; o texto passa a ser "o tamanho indica a faixa" |
+| D8 | Cor dos tribunais | **(a) TCE-PR em `teal-700`**, TCU em índigo |
+| D3 | Modo apresentação | **(a) nos três**, na moldura comum |
+| D9 | Obra em mais de um município | **(b) manter a contagem pela sede e trocar o rótulo** ("N com sede aqui; M também passam por aqui") |
+| D10 | Sobre os dados | **incluir TCE-PR, TCU e os PDFs da Itaipu**, uma seção por fonte com a data da última coleta (texto a revisar pelo usuário) |
+| D11 | Fonte | **empacotar a Inter** (woff2 servido pelo site, com `tnum`) |
 
 Base de evidência: `01-inventario-mapas.md` (matriz dos três mapas), `02-bugs.md`, `03-auditoria-visual.md`, `04-cartografia.md`, consolidados em `bugs.md` e `auditoria-visual.md`.
 
