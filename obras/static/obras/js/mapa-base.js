@@ -436,7 +436,10 @@ export function painelDoMapa(moldura, { aberto = null, urlPainel, urlLista, nome
     const nome = nomeDe(cod) || caixa()?.querySelector(`option[value="${cod}"]`)?.textContent.trim() || "o município";
     const meu = ++pedido;
     // Quem abriu pelo painel (ranking, caixa de município) perderia o foco junto com o estado padrão.
-    const focoNoPadrao = padrao.contains(document.activeElement) || (origem && padrao.contains(origem));
+    // Idem quem estava no próprio painel, que agora se refaz (ex.: "Ver só este município" no de
+    // obras; bug 15): o foco iria ao body.
+    const focoNoPadrao = padrao.contains(document.activeElement) || (origem && padrao.contains(origem))
+      || painel.contains(document.activeElement);
     atual = cod;
     marcar(Number(cod));
     painel.setAttribute("aria-busy", "true");
