@@ -1,5 +1,6 @@
 {% load humanize obras_formato %}
 {# hx-boost: ordenação e paginação trocam só este bloco e mantêm os filtros na URL. #}
+{# Situação logo depois da obra: em 375 px a tabela rola no próprio contêiner, e a situação cabe na primeira tela. #}
 <div id="lista-resultados" hx-boost="true" hx-target="#lista-resultados" hx-swap="outerHTML" class="transition-opacity [&.htmx-request]:opacity-60">
 {# Ligados à barra de filtros pelo atributo form: trocados a cada resposta, mantêm a ordem e as linhas por página quando um filtro muda. #}
 <input type="hidden" name="ordem" value="{{ ordering }}" form="filtros-obras">
@@ -15,8 +16,8 @@
     <caption class="sr-only">Obras com os filtros escolhidos</caption>
     <thead><tr>
       {% include "obras/_th_ordem.html" with campo="nome" rotulo="Obra" %}
-      <th scope="col">Município</th>
       <th scope="col">Situação</th>
+      <th scope="col">Município</th>
       {% include "obras/_th_ordem.html" with campo="dias_atraso" rotulo="Dias de atraso" %}
       {% include "obras/_th_ordem.html" with campo="percentual_fisico" rotulo="Execução física" %}
       {% include "obras/_th_ordem.html" with campo="valor_previsto" rotulo="Valor previsto" %}
@@ -26,8 +27,8 @@
     {% for obra in page_obj %}
       <tr>
         <td class="max-w-md"><a href="{% url 'obras:detalhe' obra.id_projeto %}" class="font-medium text-ink-900 underline-offset-2 hover:underline" hx-boost="false">{{ obra.nome|truncatechars:90 }}</a><span class="block text-xs text-ink-500">{{ obra.orgao_responsavel|title }}</span></td>
-        <td>{{ obra.municipio.nome|default:"Não identificado" }}</td>
         <td class="whitespace-nowrap"><c-badge-categoria :obra="obra" />{% if obra.verificada %}<span class="mt-1 flex items-center gap-1 text-xs font-medium text-ink-900"><c-icone nome="circle-check" class="size-3.5 shrink-0" />Caso verificado</span>{% endif %}{% for i in obra.indicios %}<span class="mt-1 flex items-center gap-1 text-xs font-medium text-orange-700"><c-icone nome="triangle-alert" class="size-3.5 shrink-0" />{{ i.rotulo }}</span>{% endfor %}</td>
+        <td>{{ obra.municipio.nome|default:"Não identificado" }}</td>
         <td class="text-right tabular-nums">{{ obra.dias_atraso|default_if_none:"—"|intcomma }}</td>
         <td class="text-right tabular-nums">{{ obra.percentual_fisico|percentual }}</td>
         <td class="text-right whitespace-nowrap tabular-nums">{{ obra.valor_previsto|reais }}</td>

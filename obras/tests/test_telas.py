@@ -231,6 +231,16 @@ class TelasTest(TestCase):
             self.assertRegex(r.content.decode(), rf'<span id="{id_botao}" class="contents">\s*<a[^>]*href="{destino}\?categoria=atrasada"')
 
 
+    def test_situacao_vem_logo_depois_da_obra(self):
+        # Em 375 px a tabela rola no próprio contêiner; a situação precisa caber na primeira tela.
+        html = self.client.get(reverse("obras:lista"), {"categoria": "todas"}).content.decode()
+        cabecalho = html[html.index("<thead>"):html.index("</thead>")]
+        self.assertLess(cabecalho.index(">Situação<"), cabecalho.index(">Município<"))
+        linha = html[html.index("<tbody>"):]
+        linha = linha[:linha.index("</tr>")]
+        segunda_celula = linha.split("<td")[2]
+        self.assertIn("rounded-control text-xs", segunda_celula)  # o selo da situação
+
 @override_settings(DEBUG=False)
 class PaginasDeErroTest(TestCase):
     def test_404_proprio_em_portugues_com_menu(self):
@@ -248,3 +258,4 @@ class PaginasDeErroTest(TestCase):
         self.assertIn('<html lang="pt-BR">', html)
         self.assertIn("Erro no servidor", html)
         self.assertIn('href="/"', html)
+
