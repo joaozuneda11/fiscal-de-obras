@@ -201,7 +201,25 @@
   .fiscal-segmentado button[aria-pressed="true"] { background: white; color: var(--color-ink-900); box-shadow: 0 1px 2px rgb(15 23 42 / 0.12); }
 
   /* Grupos de obras: anel com a proporção de cada situação e o total no centro. */
-  .fiscal-grupo { display: block; padding: 0; border: 0; border-radius: 9999px; background: none; cursor: pointer; }
+  .fiscal-grupo { position: relative; display: block; padding: 0; border: 0; border-radius: 9999px; background: none; cursor: pointer; }
+  /* Selo de paradas no grupo: vermelho com contorno escuro, como a bolinha de parada (bug 18). */
+  .fiscal-grupo__paradas {
+    position: absolute;
+    top: -5px;
+    right: -6px;
+    min-width: 1.125rem;
+    height: 1.125rem;
+    padding-inline: 0.25rem;
+    border-radius: 9999px;
+    background: var(--color-cat-parada);
+    box-shadow: 0 0 0 2px var(--color-ink-900);
+    color: white;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 1.125rem;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
   .fiscal-grupo:focus-visible { outline: 2px solid var(--color-ink-900); outline-offset: 2px; }
   .fiscal-grupo__anel {
     display: grid;

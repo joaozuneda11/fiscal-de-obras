@@ -37,12 +37,14 @@ const limitesMunicipio = {}, nomes = {};
 const plural = (n, c) => ROTULOS[c][n === 1 ? 0 : 1];
 const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
+// Espaço inseparável depois de "R$" e antes do sufixo: "R$ 12,6 mi" não quebra no fim da linha.
+const NBSP = " ";
 function reais(v) {
-  if (!v) return "R$ 0";
+  if (!v) return `R$${NBSP}0`;
   for (const [limite, sufixo] of [[1e9, "bi"], [1e6, "mi"], [1e3, "mil"]]) {
-    if (Math.abs(v) >= limite) return "R$ " + (v / limite).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " " + sufixo;
+    if (Math.abs(v) >= limite) return `R$${NBSP}${(v / limite).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}${NBSP}${sufixo}`;
   }
-  return "R$ " + numero(Math.round(v));
+  return `R$${NBSP}${numero(Math.round(v))}`;
 }
 
 function lerDados() {
@@ -248,13 +250,19 @@ function previaLivre(html) {
 
 /* ---------- grupos (HTML) ---------- */
 
+// Anel com a proporção de cada situação e um separador branco entre os segmentos (bug 18): sem
+// ele, parada e atrasada viram um anel só sob deuteranopia, protanopia e acromatopsia.
+const SEPARADOR = 1.6;  // % da volta (cerca de 6°)
 function anel(props, total) {
+  const presentes = ORDEM.filter((c) => props[c]);
+  const vao = presentes.length > 1 ? SEPARADOR : 0;
   let inicio = 0;
   const partes = [];
-  ORDEM.forEach((c) => {
-    if (!props[c]) return;
+  presentes.forEach((c) => {
     const fim = inicio + (100 * props[c]) / total;
-    partes.push(`var(--color-cat-${c}) ${inicio.toFixed(2)}% ${fim.toFixed(2)}%`);
+    const corte = Math.max(inicio, fim - vao);
+    partes.push(`var(--color-cat-${c}) ${inicio.toFixed(2)}% ${corte.toFixed(2)}%`);
+    if (vao) partes.push(`var(--color-mapa-separador) ${corte.toFixed(2)}% ${fim.toFixed(2)}%`);
     inicio = fim;
   });
   return `conic-gradient(${partes.join(", ")})`;
@@ -275,7 +283,10 @@ function criarGrupo(f) {
   el.className = "fiscal-grupo";
   el.style.width = el.style.height = tamanho + "px";
   el.setAttribute("aria-label", `Grupo de ${numero(n)} obras: ${frase(p)}. Aproximar.`);
-  el.innerHTML = `<span class="fiscal-grupo__anel" style="background:${anel(p, n)}"><span class="fiscal-grupo__n">${numero(n)}</span></span>`;
+  // Segunda codificação da parada, além da cor: um selo com o número de paradas, com o contorno
+  // escuro da bolinha de parada da legenda.
+  const paradas = p.parada ? `<span class="fiscal-grupo__paradas" aria-hidden="true">${numero(p.parada)}</span>` : "";
+  el.innerHTML = `<span class="fiscal-grupo__anel" style="background:${anel(p, n)}"><span class="fiscal-grupo__n">${numero(n)}</span></span>${paradas}`;
   el.addEventListener("click", async (e) => {
     e.stopPropagation();
     const zoom = await mapa.getSource("obras").getClusterExpansionZoom(p.cluster_id);
