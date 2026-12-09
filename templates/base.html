@@ -6,6 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{% endblock %} · {{ fiscal.NOME_APP }}{% if fiscal.NOME_PROJETO %} · {{ fiscal.NOME_PROJETO }}{% endif %}</title>
   <link rel="icon" href="{% static 'obras/img/favicon.svg' %}" type="image/svg+xml">
+  {# Inter (latin) baixa junto com o CSS; o latin-ext só se a página precisar. #}
+  <link rel="preload" href="{% static 'obras/fonts/inter-latin-wght-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{% static 'obras/css/app.css' %}">
   {# htmx 2: troca o conteúdo também em 422 (erro de validação). #}
   {# Histórico: sem cópia do <body> no sessionStorage; o Voltar recarrega a URL inteira. A cópia levava o DOM do mapa sem a instância do MapLibre e os clones do x-for do Alpine. #}

@@ -21,6 +21,17 @@ for (const [origem, destino] of Object.entries(arquivos)) {
   copyFileSync(origem, `${VENDOR}/${destino}`);
 }
 
+// Fonte Inter variável (OFL), só o eixo de peso. O latin cobre o português (ã, ç, é...);
+// o latin-ext só baixa se a página usar um caractere da faixa dele (unicode-range no app.css).
+const FONTES = "obras/static/obras/fonts";
+const fontes = {
+  "node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2": "inter-latin-wght-normal.woff2",
+  "node_modules/@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2": "inter-latin-ext-wght-normal.woff2",
+  "node_modules/@fontsource-variable/inter/LICENSE": "inter-LICENSE.txt",
+};
+mkdirSync(FONTES, { recursive: true });
+for (const [origem, destino] of Object.entries(fontes)) copyFileSync(origem, `${FONTES}/${destino}`);
+
 // Ícones Lucide (ISC). O tamanho vem da classe CSS de quem usa (size-4, size-5...).
 const icones = [
   "map-pin", "file-text", "info", "menu", "x", "refresh-cw", "circle-x", "clock", "circle-alert",
@@ -37,4 +48,4 @@ for (const nome of icones) {
     .trim();
   writeFileSync(`${ICONES}/${nome}.svg`, svg + "\n");
 }
-console.log(`${Object.keys(arquivos).length} JS e ${icones.length} ícones copiados.`);
+console.log(`${Object.keys(arquivos).length} JS, ${Object.keys(fontes).length} arquivos da Inter e ${icones.length} ícones copiados.`);
