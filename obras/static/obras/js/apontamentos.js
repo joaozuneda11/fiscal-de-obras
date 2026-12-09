@@ -3,23 +3,11 @@
    do município (HTML pronto do servidor); a URL é substituída, não empilhada (D4c). Sem JS, a
    lista de apontamentos mostra tudo; sem internet, falta só o fundo. */
 import {
-  apresentacao, contraste, cor, criarMapa, escapar, interacao, MOVIMENTO, numero, numeroCabe, painelDoMapa,
-  primeiraCamadaDeTexto, raioPorFaixa, selecao,
+  apresentacao, contraste, cor, criarMapa, escapar, interacao, limitesMunicipais, manterAVista, numero, numeroCabe,
+  painelDoMapa, pontosDosMunicipios, raioPorFaixa, selecao,
 } from "./mapa-base.js";
 
 const contagem = (n) => `${numero(n)} ${n === 1 ? "apontamento" : "apontamentos"}`;
-
-function pontos(municipios) {
-  return {
-    type: "FeatureCollection",
-    features: Object.entries(municipios).map(([cod, m]) => ({
-      type: "Feature",
-      id: Number(cod),
-      geometry: { type: "Point", coordinates: [m.lon, m.lat] },
-      properties: { n: m.tcepr + m.tcu, fonte: m.tcepr && m.tcu ? "ambos" : m.tcepr ? "tcepr" : "tcu" },
-    })),
-  };
-}
 
 let mapa, dados, marcas, painel;
 
@@ -43,20 +31,17 @@ function previa(id, como) {
     <p class="mt-0.5 text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">${contagem(m.tcepr + m.tcu)}</span>${partes ? `: ${partes}` : ""}</p>${acao}`;
 }
 
-// Na folha do celular, o círculo aberto não pode ficar por baixo dela: desloca só se precisar.
+// Na folha do celular, o círculo aberto não pode ficar por baixo dela.
 function manterVisivel(cod) {
   const m = dados.municipios[cod];
-  if (!m || !mapa || !painel.estreito()) return;
-  const h = mapa.getContainer().clientHeight;
-  const y = mapa.project([m.lon, m.lat]).y;
-  if (y > h * 0.45 - 40 || y < 40) mapa.easeTo({ center: [m.lon, m.lat], offset: [0, -h * 0.275], duration: MOVIMENTO });
+  if (m) manterAVista(mapa, painel.estreito(), [m.lon, m.lat]);
 }
 
 function adicionarCamadas(malha, temFontes) {
-  const texto = primeiraCamadaDeTexto(mapa);  // limites por baixo dos nomes de cidades
-  mapa.addSource("municipios", { type: "geojson", data: malha });
-  mapa.addLayer({ id: "municipios-linha", type: "line", source: "municipios", paint: { "line-color": cor("--color-mapa-limite-municipio"), "line-width": 0.4, "line-opacity": 0.7 } }, texto);
-  mapa.addSource("apontamentos", { type: "geojson", data: pontos(dados.municipios) });
+  limitesMunicipais(mapa, malha);
+  mapa.addSource("apontamentos", { type: "geojson", data: pontosDosMunicipios(dados.municipios, (m) => ({
+    n: m.tcepr + m.tcu, fonte: m.tcepr && m.tcu ? "ambos" : m.tcepr ? "tcepr" : "tcu",
+  })) });
   const raio = (extra = 0) => raioPorFaixa(dados.faixas, { extra });
   const cores = { tcepr: cor("--color-fonte-tcepr"), tcu: cor("--color-fonte-tcu"), ambos: cor("--color-fonte-ambos") };
   mapa.addLayer({

@@ -3,24 +3,12 @@
    pequeno vazado. O clique abre o painel do município (HTML pronto do servidor); a URL é
    substituída, não empilhada (D4c). Sem JS, a lista mostra tudo; sem internet, falta só o fundo. */
 import {
-  apresentacao, cor, criarMapa, escapar, interacao, MOVIMENTO, numero, painelDoMapa, primeiraCamadaDeTexto, raioPorFaixa,
-  selecao,
+  apresentacao, cor, criarMapa, escapar, interacao, limitesMunicipais, manterAVista, numero, painelDoMapa,
+  pontosDosMunicipios, raioPorFaixa, selecao,
 } from "./mapa-base.js";
 
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", notation: "compact", maximumFractionDigits: 1 });
 const plural = (n, um, varios) => `${numero(n)} ${n === 1 ? um : varios}`;
-
-function pontos(municipios) {
-  return {
-    type: "FeatureCollection",
-    features: Object.entries(municipios).map(([cod, m]) => ({
-      type: "Feature",
-      id: Number(cod),
-      geometry: { type: "Point", coordinates: [m.lon, m.lat] },
-      properties: { valor: m.valor },
-    })),
-  };
-}
 
 let mapa, dados, marcas, painel;
 
@@ -51,20 +39,15 @@ function previa(id, como) {
   return `<p class="fiscal-painel__titulo">${escapar(m.nome)}</p><p class="mt-0.5 text-ink-600">${resumo(m)}</p>${acao}`;
 }
 
-// Na folha do celular, o círculo aberto não pode ficar por baixo dela: desloca só se precisar.
+// Na folha do celular, o círculo aberto não pode ficar por baixo dela.
 function manterVisivel(cod) {
   const m = dados.municipios[cod];
-  if (!m || !mapa || !painel.estreito()) return;
-  const h = mapa.getContainer().clientHeight;
-  const y = mapa.project([m.lon, m.lat]).y;
-  if (y > h * 0.45 - 40 || y < 40) mapa.easeTo({ center: [m.lon, m.lat], offset: [0, -h * 0.275], duration: MOVIMENTO });
+  if (m) manterAVista(mapa, painel.estreito(), [m.lon, m.lat]);
 }
 
 function adicionarCamadas(malha) {
-  const texto = primeiraCamadaDeTexto(mapa);  // limites por baixo dos nomes de cidades
-  mapa.addSource("municipios", { type: "geojson", data: malha });
-  mapa.addLayer({ id: "municipios-linha", type: "line", source: "municipios", paint: { "line-color": cor("--color-mapa-limite-municipio"), "line-width": 0.4, "line-opacity": 0.7 } }, texto);
-  mapa.addSource("itaipu", { type: "geojson", data: pontos(dados.municipios) });
+  limitesMunicipais(mapa, malha);
+  mapa.addSource("itaipu", { type: "geojson", data: pontosDosMunicipios(dados.municipios, (m) => ({ valor: m.valor })) });
   // Raio por faixa do valor dos convênios (D7), com os raios e o fator de zoom de apontamentos. Quem
   // só tem patrocínio (valor 0) fica abaixo da 1ª faixa, com um anel de 3 px, menor que o menor cheio.
   const faixas = [{ de: 0, raio: 3 }, ...dados.faixas];

@@ -127,6 +127,35 @@ export function primeiraCamadaDeTexto(mapa) {
   return mapa.getStyle().layers.find((l) => l.type === "symbol")?.id;
 }
 
+/* ---------- dados e camadas comuns dos mapas de círculos ---------- */
+
+// Um ponto por município ({cod: {lon, lat, …}}), com o código como id numérico (feature-state).
+export function pontosDosMunicipios(municipios, propriedades) {
+  return {
+    type: "FeatureCollection",
+    features: Object.entries(municipios).map(([cod, m]) => ({
+      type: "Feature", id: Number(cod), geometry: { type: "Point", coordinates: [m.lon, m.lat] }, properties: propriedades(m),
+    })),
+  };
+}
+
+// Limites municipais da malha, por baixo dos nomes de cidades.
+export function limitesMunicipais(mapa, malha) {
+  mapa.addSource("municipios", { type: "geojson", data: malha });
+  mapa.addLayer({
+    id: "municipios-linha", type: "line", source: "municipios",
+    paint: { "line-color": cor("--color-mapa-limite-municipio"), "line-width": 0.4, "line-opacity": 0.7 },
+  }, primeiraCamadaDeTexto(mapa));
+}
+
+// Na folha do celular (estreito), o ponto aberto não pode ficar por baixo dela: desloca só se precisar.
+export function manterAVista(mapa, estreito, lngLat) {
+  if (!mapa || !estreito) return;
+  const h = mapa.getContainer().clientHeight;
+  const y = mapa.project(lngLat).y;
+  if (y > h * 0.45 - 40 || y < 40) mapa.easeTo({ center: lngLat, offset: [0, -h * 0.275], duration: MOVIMENTO });
+}
+
 /* ---------- estados da moldura (DESIGN §6) ---------- */
 
 // O texto de cada véu vem do template; aqui só se troca o estado. "vazio" é independente:
