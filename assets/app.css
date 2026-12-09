@@ -60,8 +60,19 @@
   --fiscal-limite-municipio: var(--color-slate-500);
 }
 
+/* Anel de foco: o do kit (accent a 30 %) fica a 1,8:1 sobre o branco. Sólido, em ink-900 e
+   afastado 2 px, como o dos grupos do mapa: um só estilo de foco, a 17:1 sobre o branco. */
+@layer theme {
+  :root {
+    --focus-ring-color: var(--color-ink-900);
+    --focus-ring-width: 2px;
+    --focus-ring-offset: 2px;
+  }
+}
+
 @layer base {
-  html { color: var(--color-ink-800); background: var(--color-bg); }
+  /* A barra superior é fixa (h-16): o foco e as âncoras param abaixo dela, não por baixo. */
+  html { color: var(--color-ink-800); background: var(--color-bg); scroll-padding-top: 4rem; }
   [x-cloak] { display: none !important; }
 }
 
