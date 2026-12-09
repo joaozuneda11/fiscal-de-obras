@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 from django.test import RequestFactory, TestCase, override_settings
@@ -240,6 +241,14 @@ class TelasTest(TestCase):
         linha = linha[:linha.index("</tr>")]
         segunda_celula = linha.split("<td")[2]
         self.assertIn("rounded-control text-xs", segunda_celula)  # o selo da situação
+
+    def test_kpi_quebra_a_linha_de_apoio_em_vez_de_cortar(self):
+        # A linha de apoio é a ressalva do número ("pode ser cadastro desatualizado"): não pode sumir em reticências.
+        html = self.client.get(reverse("obras:mapa")).content.decode()
+        apoio = re.search(r'<p class="([^"]*)">Prazo vencido; pode ser cadastro desatualizado</p>', html)
+        self.assertIsNotNone(apoio)
+        self.assertNotIn("truncate", apoio.group(1))
+        self.assertNotIn("line-clamp", apoio.group(1))
 
 @override_settings(DEBUG=False)
 class PaginasDeErroTest(TestCase):
