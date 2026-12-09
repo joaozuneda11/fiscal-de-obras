@@ -7,7 +7,7 @@
 {% endblock %}
 {% block eyebrow %}<p class="text-xs font-semibold tracking-wider text-ink-500 uppercase">Obras federais no Paraná</p>{% endblock %}
 {% block page_title %}Onde há obras paradas ou atrasadas{% endblock %}
-{% block subtitle %}<p class="text-ink-600">Obras com recurso federal no estado, do cadastro oficial Obrasgov.br. Passe o mouse sobre um município para ver os números; clique para ver só ele.</p>{% endblock %}
+{% block subtitle %}<p class="text-ink-600">Obras com recurso federal no estado, do cadastro oficial Obrasgov.br. Passe o mouse sobre um município para ver os números; clique para abrir o painel dele.</p>{% endblock %}
 {% block actions %}
 <c-mapa.apresentacao />
 {% include "obras/_botao_ver_lista.html" %}
@@ -18,10 +18,10 @@
 <c-mapa.moldura id="mapa-obras" rotulo="Mapa das obras filtradas. A mesma informação está na lista de obras."
                 malha="{% static 'obras/municipios-pr.geojson' %}" url_lista="{{ url_lista }}"
                 anuncio="{{ anuncio }}" texto_vazio="Nenhuma obra com estes filtros." url_limpar="{{ filter_clear_url }}"
-                :vazio="vazio">
+                :vazio="vazio" :selecionado="painel">
   <c-slot name="legenda">{% include "obras/_legenda.html" %}</c-slot>
   <c-slot name="painel_padrao">{% include "obras/_painel_padrao.html" %}</c-slot>
-  <c-slot name="painel_selecionado"></c-slot>
+  <c-slot name="painel_selecionado">{% if painel %}{% include "obras/_municipio.html" with municipio=painel.municipio n=painel.n tambem=painel.tambem situacoes=painel.situacoes valor=painel.valor sem_valor=painel.sem_valor maiores=painel.maiores filtrado=painel.filtrado urls=painel.urls %}{% endif %}</c-slot>
   <c-slot name="rodape">{% include "obras/_mapa_rodape.html" %}</c-slot>
 </c-mapa.moldura>
 {% endblock %}

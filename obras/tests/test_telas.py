@@ -168,6 +168,42 @@ class TelasTest(TestCase):
         self.assertIn('data-mapa-item="4106902"', html)
         self.assertRegex(html, r'<div id="mapa-rodape"[^>]*hx-swap-oob="true"')
 
+    def test_aberto_na_url_abre_o_painel_sem_filtrar(self):
+        # D1a: o clique abre o painel e a URL guarda ?aberto= (a seleção), não ?municipio= (o filtro).
+        r = self.client.get(reverse("obras:mapa"), {"categoria": "todas", "aberto": "4128104"})
+        html = r.content.decode()
+        self.assertEqual(len(r.context["dados_mapa"]["pontos"]), 4)
+        self.assertIn("data-selecionado", html)
+        self.assertRegex(html, r'<section data-mapa-padrao[^>]*hidden')
+        self.assertIn('<h2 class="text-lg font-semibold text-balance text-ink-900">Umuarama</h2>', html)
+        self.assertIn("Ver só este município", html)
+        self.assertEqual(r.context["dados_mapa"]["aberto"], "4128104")
+        # "Ver em lista" do cabeçalho leva o município aberto como filtro da lista.
+        self.assertIn(f'href="{reverse("obras:lista")}?categoria=todas&amp;municipio=4128104"', html)
+
+    def test_municipio_filtrado_tambem_abre_o_painel(self):
+        r = self.client.get(reverse("obras:mapa"), {"municipio": "4106902", "categoria": "com_sem_inicio"})
+        html = r.content.decode()
+        self.assertIn('<h2 class="text-lg font-semibold text-balance text-ink-900">Curitiba</h2>', html)
+        self.assertIn("Voltar ao Paraná", html)
+        self.assertEqual(r.context["dados_mapa"]["aberto"], "4106902")
+
+    def test_codigo_aberto_inexistente_nao_abre_painel(self):
+        r = self.client.get(reverse("obras:mapa"), {"aberto": "9999999"})
+        self.assertEqual(r.status_code, 200)
+        self.assertIsNone(r.context["dados_mapa"]["aberto"])
+        self.assertNotIn("data-selecionado", r.content.decode())
+
+    def test_dados_do_mapa_levam_o_painel_e_os_filtros_sem_campos_vazios(self):
+        r = self.client.get(reverse("obras:mapa"), {"categoria": "todas", "regiao": "", "q": "", "aberto": "4128104"})
+        dados = r.context["dados_mapa"]
+        self.assertEqual(dados["url_painel"], reverse("obras:municipio", args=[0]).replace("/0/", "/__COD__/"))
+        self.assertEqual(dados["filtros"], "categoria=todas")
+
+    def test_ranking_abre_o_painel_pela_url(self):
+        r = self.client.get(reverse("obras:mapa"), {"categoria": "todas"})
+        self.assertEqual(r.context["ranking"][0]["url"], "/?categoria=todas&aberto=4128104")
+
     def test_municipio_ativo_manda_o_codigo(self):
         r = self.client.get(reverse("obras:mapa"), {"municipio": "4106902"})
         self.assertEqual(r.context["dados_mapa"]["municipio_ativo_cod"], 4106902)

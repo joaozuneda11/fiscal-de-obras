@@ -3,8 +3,8 @@
    situações. Os dados vêm prontos do servidor (bloco JSON #obras-dados, trocado pelo htmx a cada
    filtro). Sem JS, a lista e os indicadores continuam funcionando; sem internet, falta só o fundo. */
 import {
-  apresentacao, criarMapa, cor, escapar, interacao, LIMITES_PR, limitesMunicipais, maplibregl, marcaSob, MOVIMENTO,
-  numero, primeiraCamadaDeTexto, selecao,
+  apresentacao, atualizarUrl, criarMapa, cor, escapar, interacao, LIMITES_PR, limitesMunicipais, manterAVista, maplibregl,
+  marcaSob, MOVIMENTO, numero, painelDoMapa, primeiraCamadaDeTexto, selecao, sincronizarLinks,
 } from "./mapa-base.js";
 
 const ORDEM = ["parada", "atrasada", "sem_inicio", "em_execucao", "cadastrada", "concluida", "cancelada", "outra"];
@@ -20,7 +20,7 @@ const SEM_OBRA = "#f8fafc";
 const TONS = { 1: [2], 2: [1, 3], 3: [0, 2, 3], 4: [0, 1, 2, 3] };
 const tons = (k) => (TONS[k] || []).map((i) => FAIXAS[i]);
 
-let mapa, malha, dados, moldura, cartao, controle, marcas, balao, legenda;
+let mapa, malha, dados, moldura, cartao, controle, marcas, balao, legenda, painel;
 let metrica = "n";             // colorir municípios por quantidade ("n") ou valor previsto ("v")
 const ocultas = new Set();     // situações escondidas pela legenda (só no mapa)
 const marcadores = new Map();  // grupos desenhados como HTML (anel por situação)
@@ -209,13 +209,14 @@ function previa(id, como) {
   const m = doMunicipio(id);
   const nome = nomes[id];
   if (!nome) return null;
-  const acao = como === "toque" ? `<button type="button" data-mapa-acao class="fiscal-previa__acao focus-ring">Ver só este município</button>`
-    : como === "teclado" ? '<p class="mt-1.5 text-xs text-ink-500">Enter mostra só este município.</p>'
-    : '<p class="mt-1.5 text-xs text-ink-500">Clique para ver só este município.</p>';
+  const acao = String(id) === painel.atual() ? '<p class="mt-1.5 text-xs text-ink-500">Aberto no painel.</p>'
+    : como === "toque" ? '<button type="button" data-mapa-acao class="fiscal-previa__acao focus-ring">Abrir no painel</button>'
+    : como === "teclado" ? '<p class="mt-1.5 text-xs text-ink-500">Enter abre o município no painel.</p>'
+    : '<p class="mt-1.5 text-xs text-ink-500">Clique para abrir o município no painel.</p>';
   return `<p class="fiscal-painel__titulo">${escapar(nome)}</p>
     ${m.n ? `<p class="mt-0.5 text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">${numero(m.n)}</span> ${m.n === 1 ? "obra mostrada" : "obras mostradas"}, <span class="tabular-nums">${reais(m.v)}</span> previstos</p>
-      <div class="mt-2">${barra(m.c, m.n)}</div><div class="mt-2">${listaContagens(m.c)}</div>${acao}`
-      : '<p class="mt-0.5 text-ink-600">Nenhuma obra com estes filtros.</p>'}`;
+      <div class="mt-2">${barra(m.c, m.n)}</div><div class="mt-2">${listaContagens(m.c)}</div>`
+      : '<p class="mt-0.5 text-ink-600">Nenhuma obra com estes filtros.</p>'}${acao}`;
 }
 
 // Prévia de uma marca que não é município (obra solta ou grupo).
@@ -335,6 +336,59 @@ function ligarLegenda() {
   });
 }
 
+/* ---------- painel do município (D1a) ---------- */
+
+const filtroMunicipio = () => (dados.municipio_ativo_cod ? String(dados.municipio_ativo_cod) : null);
+
+// A seleção vai na URL como ?aberto= (substituída, D4c): ?municipio= é o filtro, que o htmx empilha.
+// "Ver em lista" (cabeçalho e véu de erro) leva o município aberto, ou o filtrado.
+function aoTrocar(cod) {
+  atualizarUrl({ aberto: cod && cod !== filtroMunicipio() ? cod : null });
+  sincronizarLinks({ municipio: cod || filtroMunicipio() }, { seletor: "#botao-ver-lista a, .fiscal-veu--erro a" });
+}
+
+function comFiltros(base) {
+  return dados.filtros ? `${base}?${dados.filtros}` : base;
+}
+
+// Na folha do celular, o município aberto não pode ficar por baixo dela.
+function manterVisivel(cod) {
+  const b = limitesMunicipio[cod];
+  if (b) manterAVista(mapa, painel.estreito(), [(b[0][0] + b[1][0]) / 2, (b[0][1] + b[1][1]) / 2]);
+}
+
+function criarPainel() {
+  painel = painelDoMapa(moldura, {
+    aberto: dados.aberto,
+    urlPainel: (cod) => comFiltros(dados.url_painel.replace("__COD__", cod)),
+    urlLista: (cod) => {
+      const url = new URL(dados.url_lista, location.href);
+      url.search = dados.filtros;
+      url.searchParams.set("municipio", cod);
+      return url.href;
+    },
+    nomeDe: (cod) => nomes[cod],
+    anuncio: (cod, nome) => {
+      const m = doMunicipio(cod);
+      return m.n ? `${nome}: ${numero(m.n)} ${m.n === 1 ? "obra" : "obras"} com sede aqui.` : `Nenhuma obra com sede em ${nome} com estes filtros.`;
+    },
+    anuncioGeral: () => dados.anuncio,
+    marcar: (id) => marcas?.marcar(id),
+    aoAbrir: (cod) => mapa && manterVisivel(cod),
+    aoTrocar,
+  });
+  // "Ver só este município" aplica o filtro (htmx, URL empilhada); "Voltar ao Paraná" o tira.
+  moldura.addEventListener("click", (e) => {
+    const so = e.target.closest("[data-filtrar-municipio]");
+    const voltar = e.target.closest("[data-voltar-parana]");
+    if (!so && !voltar) return;
+    e.preventDefault();
+    if (so) return trocarMunicipio(so.dataset.filtrarMunicipio);
+    controle?.fechar();
+    trocarMunicipio("");
+  });
+}
+
 /* ---------- obras soltas: prévia e balão ---------- */
 
 function trocarMunicipio(codigo) {
@@ -400,7 +454,6 @@ function redesenhar() {
   mapa.getSource("obras").setData(pontosGeoJSON());
   desenharSituacoes();
   pintarMunicipios();
-  marcas.marcar(dados.municipio_ativo_cod);
 }
 
 function aoFiltrar() {
@@ -410,6 +463,11 @@ function aoFiltrar() {
   dados = novos;
   // Situação que sumiu do filtro não fica "oculta" escondida para a próxima vez.
   for (const c of [...ocultas]) if (!dados.legenda.some((i) => i.c === c)) ocultas.delete(c);
+  // O município aberto continua aberto, com os números do filtro novo; a URL que o htmx empilhou
+  // ganha o ?aberto= de volta, e "Ver em lista" (trocado por OOB) volta a levar o município.
+  const aberto = painel.atual();
+  if (aberto) painel.selecionar(aberto);
+  else aoTrocar(null);
   if (!mapa || !mapa.getSource("obras")) return;
   balao.remove();
   redesenhar();
@@ -423,6 +481,7 @@ async function iniciar() {
   apresentacao();
   cartao = moldura.querySelector("[data-mapa-previa]");
   legenda = moldura.querySelector("[data-mapa-legenda]");
+  criarPainel();
   const criado = await criarMapa(moldura, { maxZoom: 18, creditos: "Dados: Obrasgov.br · Malha municipal: IBGE" });
   if (!criado) return;
   ({ mapa, malha } = criado);
@@ -437,14 +496,14 @@ async function iniciar() {
   balao.on("close", () => { aberturaBalao++; });
   controle = interacao(mapa, {
     moldura, camadas: ["municipios"], previa, marcas, interceptar,
-    selecionar: (id) => { if (id !== dados.municipio_ativo_cod && doMunicipio(id).n) trocarMunicipio(id); },
-    limpar: () => trocarMunicipio(""),
-    selecionado: () => dados.municipio_ativo_cod,
+    selecionar: painel.selecionar, limpar: painel.limpar, selecionado: painel.atual,
   });
+  painel.aoEscolherNaBusca(controle.lembrarOrigem);
   mapa.on("render", atualizarGrupos);
   ligarLegenda();
   redesenhar();
   enquadrar(0);
+  if (painel.atual()) marcas.marcar(Number(painel.atual()));
   criado.estado.pronto();
 }
 

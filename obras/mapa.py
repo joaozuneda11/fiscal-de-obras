@@ -65,7 +65,8 @@ def _ranking(municipios, url_com, rotulos):
             "cod": cod,
             "nome": m["nome"],
             "n": n,
-            "url": url_com(municipio=cod),
+            # Abre o painel do município (sem JS, recarrega com ?aberto=); não filtra.
+            "url": url_com(aberto=cod),
             # Cada parte é um pedaço da barra, em % da barra do maior município.
             "partes": [
                 {"c": c, "rotulo": rotulos[c], "n": m["c"][c], "pct": round(100 * m["c"][c] / maior, 2)}

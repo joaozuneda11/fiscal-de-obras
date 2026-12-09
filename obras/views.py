@@ -112,10 +112,24 @@ def mapa(request):
         categoria=Obra.Categoria.SEM_INICIO, pk__in=indicios.ids_com(indicios.CADASTRO_DESATUALIZADO)
     ).count()
 
-    dados_mapa, ranking = mapa_dados.montar(qs, form.valores().get("municipio"), lambda **t: _url_com(request, **t))
+    mapa_url = reverse("obras:mapa")
+    dados_mapa, ranking = mapa_dados.montar(qs, form.valores().get("municipio"), lambda **t: _com_filtros(mapa_url, request, **t))
+    aberto = _aberto(request, form)
+    dados_mapa.update({
+        "url_painel": reverse("obras:municipio", args=[0]).replace("/0/", "/__COD__/"),
+        "url_lista": reverse("obras:lista"),
+        # Filtros da tela para o painel do município (o servidor tira o de município da contagem).
+        "filtros": _com_filtros("", request).lstrip("?"),
+        "aberto": str(aberto.pk) if aberto else None,
+    })
+    painel = _painel_municipio(request, aberto) if aberto else None
     parcial = _pede_parcial(request)
     # #mapa-anuncio: uma frase curta a cada filtro (a região viva não recebe a tela inteira).
     anuncio = f"Mostrando {intcomma(ind['total'])} obra{'' if ind['total'] == 1 else 's'} com estes filtros."
+    dados_mapa["anuncio"] = anuncio
+    if painel and not parcial:
+        n = painel["n"]
+        anuncio = f"{aberto.nome}: {intcomma(n)} obra{'' if n == 1 else 's'} com sede aqui."
     contexto = {
         **_contexto_filtros(request, form, reverse("obras:mapa")),
         "ind": ind,
@@ -130,11 +144,13 @@ def mapa(request):
         "cobertura": _cobertura_gastos(qs),
         "ranking": ranking,
         "resumo_mapa": mapa_dados.resumo(dados_mapa),
+        "painel": painel,
         "anuncio": anuncio,
         "vazio": not ind["total"],
         "sinc": _ultima_sincronizacao(),
         "parcial": parcial,
-        "url_lista": reverse("obras:lista") + ("?" + request.GET.urlencode() if request.GET else ""),
+        # "Ver em lista" leva o recorte da tela: os filtros e o município aberto, se houver (DESIGN §5).
+        "url_lista": _com_filtros(reverse("obras:lista"), request, **({"municipio": aberto.pk} if aberto else {})),
     }
     template = "obras/_mapa_resultados.html" if parcial else "obras/mapa.html"
     return _render_htmx(request, template, contexto)
@@ -155,6 +171,11 @@ def municipio(request, cod_ibge):
     """Painel do município no mapa (HTML parcial, D1a): os números do município por situação, pela
     sede da obra (D9), as maiores obras e os atalhos. Respeita os filtros da tela, menos o de município."""
     m = get_object_or_404(Municipio, pk=cod_ibge)
+    return render(request, "obras/_municipio.html", _painel_municipio(request, m))
+
+
+def _painel_municipio(request, m):
+    """Contexto de obras/_municipio.html (no endpoint e na página aberta com ?aberto= ou ?municipio=)."""
     form = FiltroObras({k: v for k, v in request.GET.items() if k != "municipio"})
     qs = form.aplicar(Obra.objects.filter(ativa_na_fonte=True))
     sede = qs.filter(municipio=m)
@@ -164,7 +185,7 @@ def municipio(request, cod_ibge):
     agg = sede.aggregate(valor=Sum("valor_previsto"), sem_valor=Count("id_projeto", filter=Q(valor_previsto=None)))
     filtrado = request.GET.get("municipio") == str(m.pk)
     mapa_url, lista_url = reverse("obras:mapa"), reverse("obras:lista")
-    return render(request, "obras/_municipio.html", {
+    return {
         "municipio": m,
         "n": n,
         # Obras ligadas ao município (o filtro usa essa ligação) cuja sede é outro município.
@@ -183,7 +204,16 @@ def municipio(request, cod_ibge):
             "lista": _com_filtros(lista_url, request, municipio=m.pk),
             "limpar": _com_filtros(mapa_url, request),
         },
-    })
+    }
+
+
+def _aberto(request, form):
+    """Município do painel: ?aberto= (a seleção, que não filtra) ou, sem ele, o filtro de município."""
+    try:
+        cod = int(request.GET.get("aberto") or 0) or form.valores().get("municipio")
+    except ValueError:
+        cod = form.valores().get("municipio")
+    return Municipio.objects.filter(pk=cod).first() if cod else None
 
 
 def resumo(request, id_projeto):
