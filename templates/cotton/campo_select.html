@@ -24,7 +24,7 @@
                role="combobox" aria-autocomplete="list" :aria-expanded="aberto" :aria-controls="$id('opcao') + '-lista'" :aria-activedescendant="filtradas.length ? idOpcao(destaque) : null"
                aria-label="Buscar {{ campo.label|lower }}"
                @keydown.down.prevent="mover(1)" @keydown.up.prevent="mover(-1)" @keydown.enter.prevent="escolherDestacada()" @keydown.tab="fechar(false)"
-               class="w-full rounded-control border border-ink-300 py-1.5 pr-2 pl-8 text-sm placeholder:text-ink-400 focus-ring">
+               class="w-full rounded-control border border-ink-300 py-1.5 pr-2 pl-8 text-sm placeholder:text-ink-500 focus-ring">
       </div>
     </div>
     <ul x-ref="lista" role="listbox" tabindex="-1" :id="$id('opcao') + '-lista'" aria-labelledby="{{ uid }}-{{ campo.name }}-rotulo"

@@ -239,3 +239,9 @@
   .fiscal-apresentacao .fiscal-conteudo { padding-left: 0; }
   .fiscal-apresentacao .fiscal-topo-marca { display: inline-flex; }
 }
+
+/* Títulos de grupo do menu: o kit usa text-ink-400 (2,6:1 sobre o branco). Em utilities, para
+   vencer o utilitário do kit pela especificidade; ink-500 dá 4,8:1. */
+@layer utilities {
+  [data-navlist] > div > .text-ink-400 { color: var(--color-ink-500); }
+}
