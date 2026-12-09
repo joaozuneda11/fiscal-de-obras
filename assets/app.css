@@ -109,6 +109,11 @@
   /* A barra superior é fixa (h-16): o foco e as âncoras param abaixo dela (com folga), não por baixo. */
   html { color: var(--color-ink-800); background: var(--color-bg); scroll-padding-top: var(--altura-topo); }
   [x-cloak] { display: none !important; }
+  /* A Inter é mais larga que as fontes do sistema: títulos se equilibram entre as linhas e
+     parágrafos evitam uma palavra sozinha na última. Só o estilo da quebra (longhand), para não
+     desfazer um whitespace-nowrap herdado. */
+  h1, h2, h3 { text-wrap-style: balance; }
+  p, li, dd, dt, figcaption { text-wrap-style: pretty; }
 }
 
 /* Componentes do mapa e partes que não cabem em utilitários. */
@@ -166,11 +171,13 @@
   }
   /* Legenda recolhida: um botão estreito, para a prévia caber ao lado. */
   .fiscal-legenda:not(:has(details[open])) { width: auto; }
+  /* Aberta, a legenda tem 17rem: cabe "Só patrocínio, sem convênio" numa linha só, na Inter. */
+  .fiscal-legenda:has(details[open]) { width: min(17rem, calc(100vw - 6rem)); }
   /* Celular: a legenda fechada vira um botão estreito e o painel do município cabe ao lado. */
   @media (max-width: 40rem) {
     .fiscal-painel { width: calc(100vw - 11.5rem); padding: 0.625rem 0.75rem; }
     .fiscal-legenda { width: auto; }
-    .fiscal-legenda:has(details[open]) { width: min(16.5rem, calc(100vw - 4rem)); }
+    .fiscal-legenda:has(details[open]) { width: min(17rem, calc(100vw - 4rem)); }
   }
   .fiscal-painel__titulo { color: var(--color-ink-900); font-weight: 600; font-size: var(--text-base); line-height: 1.25; text-wrap: balance; }
 
@@ -443,6 +450,13 @@
    recebendo o movimento e o clique, em vez de ela sumir e voltar. Com o botão do toque, segura. */
 .fiscal-mapa .fiscal-previa.maplibregl-ctrl { pointer-events: none; }
 .fiscal-mapa .fiscal-previa.maplibregl-ctrl:has([data-mapa-acao]) { pointer-events: auto; }
+/* A legenda nunca fica sob os controles de baixo: o canto de cima à direita termina acima da pilha
+   de zoom, Enquadrar e tela cheia (4 botões e 3 margens de 10 px), e a legenda rola por dentro
+   quando não cabe. Com o mapa baixo (1280×800, celular), ela fica mais curta, não por cima. */
+.fiscal-mapa { --controles-baixo: calc(4 * 2rem + 30px); }
+@media (pointer: coarse) { .fiscal-mapa { --controles-baixo: calc(4 * 2.75rem + 30px); } }
+.fiscal-mapa .maplibregl-ctrl-top-right { bottom: calc(var(--controles-baixo) + 10px); display: flex; flex-direction: column; align-items: flex-end; }
+.fiscal-mapa .maplibregl-ctrl-top-right > .fiscal-legenda { min-height: 0; max-height: calc(100% - 10px); overflow-y: auto; overscroll-behavior: contain; }
 /* Folha do celular: os controles de baixo sobem junto com ela, para não ficarem por baixo. Fora
    de camada pelo mesmo motivo acima (o maplibre-gl.css fixa bottom: 0). */
 @media (max-width: 79.98rem) {
@@ -450,6 +464,8 @@
   .fiscal-moldura[data-folha] .maplibregl-ctrl-bottom-right { bottom: var(--altura-folha); transition: bottom 220ms cubic-bezier(0.16, 1, 0.3, 1); }
   .fiscal-moldura[data-folha="cheia"] .maplibregl-ctrl-bottom-left,
   .fiscal-moldura[data-folha="cheia"] .maplibregl-ctrl-bottom-right { visibility: hidden; }
+  .fiscal-moldura[data-folha] .maplibregl-ctrl-top-right { bottom: calc(var(--altura-folha) + var(--controles-baixo) + 10px); }
+  .fiscal-moldura[data-folha="cheia"] .maplibregl-ctrl-top-right { bottom: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fiscal-grupo__anel, .fiscal-legenda summary svg { transition: none; }

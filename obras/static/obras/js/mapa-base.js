@@ -27,7 +27,7 @@ export const TOQUE = window.matchMedia("(hover: none)").matches;
 export const MOVIMENTO = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600;
 // Abaixo de 1280 px o painel fica embaixo do mapa, e a seleção abre como folha sobre ele (D6).
 const ESTREITO = window.matchMedia("(max-width: 79.98rem)");
-// Largura mínima do mapa, em rem, para a legenda começar aberta. Prévia e legenda têm 16,5rem cada;
+// Largura mínima do mapa, em rem, para a legenda começar aberta. Prévia e legenda têm 16,5 e 17rem;
 // com 50rem sobra entre elas uma faixa livre de cerca de 16rem e, abertas, cobrem no máximo um
 // quarto do mapa. Em 1280 px o mapa tem cerca de 34rem (550 px): abertas, as duas tomariam a
 // largura inteira da metade de cima, e a legenda começa recolhida; em 1920 px (70rem), aberta.

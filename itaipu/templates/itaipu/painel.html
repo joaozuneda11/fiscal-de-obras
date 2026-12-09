@@ -38,7 +38,7 @@
   <c-cartao titulo="Por ano do relatório">
     {% if por_ano %}
     <table class="w-full text-sm">
-      <thead><tr class="text-left text-xs text-ink-500"><th class="pb-2 font-medium">Ano</th><th class="pb-2 font-medium">Convênios: <span class="inline-block size-2 rounded-full bg-ink-700 align-middle"></span> Valor total · <span class="inline-block size-2 rounded-full bg-ink-300 align-middle"></span> Parte da Itaipu</th><th class="pb-2 font-medium">Patrocínios</th></tr></thead>
+      <thead><tr class="text-left text-xs text-ink-500"><th class="pb-2 font-medium">Ano</th><th class="pb-2 font-medium">Convênios: <span class="whitespace-nowrap"><span class="inline-block size-2 rounded-full bg-ink-700 align-middle"></span> Valor total</span> · <span class="whitespace-nowrap"><span class="inline-block size-2 rounded-full bg-ink-300 align-middle"></span> Parte da Itaipu</span></th><th class="pb-2 font-medium">Patrocínios</th></tr></thead>
       <tbody>
         {% for r in por_ano %}
         <tr class="align-middle{% if f.ano == r.ano %} font-semibold{% endif %}">

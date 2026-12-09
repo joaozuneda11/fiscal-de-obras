@@ -26,7 +26,7 @@
 {# Celular: menu fechado fica fora do Tab (inert); aberto, prende o foco (x-trap) e o devolve ao botão ao fechar. #}
 <div x-data="{ menu: false, estreito: false }" @keydown.escape.window="menu = false"
      x-init="const mq = matchMedia('(max-width: 1023.98px)'); estreito = mq.matches; mq.addEventListener('change', e => { estreito = e.matches; if (!e.matches) menu = false })">
-  <aside id="menu-lateral" x-trap.noscroll="menu" x-effect="$el.inert = estreito && !menu" class="fiscal-menu-lateral fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col gap-6 overflow-y-auto border-r border-ink-200 bg-white p-4 transition-transform lg:translate-x-0" :class="menu && 'translate-x-0!'" aria-label="Menu principal">
+  <aside id="menu-lateral" x-trap.noscroll="menu" x-effect="$el.inert = estreito && !menu" class="fiscal-menu-lateral fixed inset-y-0 left-0 z-40 flex w-64 -translate-x-full flex-col gap-6 overflow-y-auto border-r border-ink-200 bg-white px-3 py-4 transition-transform lg:translate-x-0" :class="menu && 'translate-x-0!'" aria-label="Menu principal">
     <div class="flex items-start gap-2">
       <a href="{% url 'obras:mapa' %}" class="flex h-16 flex-1 items-center justify-center rounded-box border-2 border-dashed border-ink-300 text-sm text-ink-500 hover:border-ink-400 focus-ring">
         {% if fiscal.NOME_PROJETO %}<span class="font-semibold text-ink-900">{{ fiscal.NOME_PROJETO }}</span>{% else %}Espaço para o logotipo<span class="sr-only"> · página inicial</span>{% endif %}
