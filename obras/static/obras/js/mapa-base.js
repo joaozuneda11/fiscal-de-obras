@@ -579,9 +579,30 @@ export function interacao(mapa, { moldura, camada, camadas = [camada], previa, s
     if (interceptar(e, "clique")) return;
     const f = sob(e.point);
     if (!f) { if (TOQUE) mostrar(null); return; }
-    if (TOQUE && f.id !== emFoco) return mostrar(f.id, "toque");  // 1º toque: só a prévia
+    if (TOQUE && f.id !== emFoco) {  // 1º toque: só a prévia
+      mostrar(f.id, "toque");
+      return desviarDoCartao(e.point);
+    }
     abrir(f.id, mapa.getCanvas());
   });
+
+  // No celular a prévia ocupa boa parte do mapa e, com o botão, segura o toque: se cobre o ponto
+  // tocado, o 2º toque cairia nela. Desloca o mapa o mínimo para o ponto sair de baixo dela.
+  // O limite do mapa (Paraná) pode frear o deslocamento: então tenta o outro eixo.
+  const desviarDoCartao = (ponto, eixos = ["x", "y"]) => {
+    if (!cartao || cartao.hidden || !eixos.length) return;
+    const lngLat = mapa.unproject(ponto);
+    const c = cartao.getBoundingClientRect(), m = mapa.getContainer().getBoundingClientRect();
+    const x = m.left + ponto.x, y = m.top + ponto.y, folga = 16;
+    if (x < c.left - folga || x > c.right + folga || y < c.top - folga || y > c.bottom + folga) return;
+    const d = { x: c.right + folga - x, y: c.bottom + folga - y };
+    const cabe = { x: x + d.x < m.right - folga, y: y + d.y < m.bottom - folga };
+    const possiveis = eixos.filter((k) => cabe[k]).sort((a, b) => d[a] - d[b]);
+    if (!possiveis.length) return;
+    const eixo = possiveis[0];
+    mapa.panBy(eixo === "x" ? [-d.x, 0] : [0, -d.y], { duration: MOVIMENTO });
+    mapa.once("moveend", () => desviarDoCartao(mapa.project(lngLat), eixos.filter((k) => k !== eixo)));
+  };
 
   cartao?.addEventListener("click", (e) => {
     if (e.target.closest("[data-mapa-acao]") && emFoco !== null) abrir(emFoco, mapa.getCanvas());
