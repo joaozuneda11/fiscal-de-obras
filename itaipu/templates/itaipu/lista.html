@@ -16,6 +16,8 @@
 </div>
 {% if page_obj.paginator.count %}
 <div class="overflow-hidden rounded-box border border-box-border bg-surface px-4 shadow-[var(--shadow-box)]">
+  {# Cada instrumento é um h3 (como no painel do município, sob o h2 do nome): este h2 evita o salto h1 → h3. #}
+  <h2 class="sr-only">Instrumentos</h2>
   <div class="divide-y divide-ink-100">{% for i in page_obj %}{% include "itaipu/_instrumento.html" %}{% endfor %}</div>
   {% if page_obj.paginator.num_pages > 1 %}
   <nav class="flex items-center justify-between border-t border-ink-200 py-3 text-sm" aria-label="Paginação">

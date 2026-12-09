@@ -104,6 +104,12 @@ class TelasTest(TestCase):
         self.assertContains(r, "ano=2024")
         self.assertContains(r, "conjunto=convenio")
 
+    def test_lista_tem_h2_antes_dos_instrumentos(self):
+        # Cada instrumento é um h3; sem um h2 antes, a página pula de h1 para h3 (heading-order).
+        html = self.client.get(reverse("itaipu:lista")).content.decode()
+        self.assertIn("<h3", html)
+        self.assertLess(html.index("<h2"), html.index("<h3"))
+
     def test_valor_sem_original_nao_e_ilegivel(self):
         self.assertContains(self.client.get(reverse("itaipu:detalhe", args=["convenio", "3"])), "Ilegível", count=0)
         Instrumento.objects.filter(numero="3").update(valor_atual=None, valor_total=None, valor_legivel=True)

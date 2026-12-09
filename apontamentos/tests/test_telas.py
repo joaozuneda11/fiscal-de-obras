@@ -94,6 +94,11 @@ class TelasTest(TestCase):
         r = self.client.get(reverse("apontamentos:mapa"))
         self.assertRegex(r.content.decode(), r'id="painel-municipio" class="relative [^"]*overflow-y-auto')
 
+    def test_legenda_rotulada_tem_papel(self):
+        # aria-label num div sem papel é ignorado (aria-prohibited-attr): a legenda é um grupo.
+        r = self.client.get(reverse("apontamentos:mapa"))
+        self.assertRegex(r.content.decode(), r'<div role="group" [^>]*aria-label="Legenda"')
+
     def test_lista_agrupa_por_municipio_e_mostra_sem_municipio(self):
         r = self.client.get(reverse("apontamentos:lista"))
         self.assertContains(r, "Cita a Itaipu")

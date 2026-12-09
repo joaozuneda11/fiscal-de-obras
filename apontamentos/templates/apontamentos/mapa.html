@@ -19,7 +19,7 @@
     <div class="overflow-hidden rounded-box border border-box-border bg-white shadow-[var(--shadow-box)]">
       <div id="mapa-apontamentos" class="fiscal-mapa" data-malha="{% static 'obras/municipios-pr.geojson' %}" role="region" aria-label="Mapa dos apontamentos por município. A mesma informação está na lista de apontamentos."></div>
     </div>
-    <div class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-600" aria-label="Legenda">
+    <div role="group" class="flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-600" aria-label="Legenda">
       <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-full bg-fonte-tcepr" aria-hidden="true"></span>Só TCE-PR</span>
       <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-full bg-fonte-tcu" aria-hidden="true"></span>Só TCU</span>
       <span class="inline-flex items-center gap-1.5"><span class="size-3 rounded-full bg-fonte-ambos" aria-hidden="true"></span>Os dois tribunais</span>
