@@ -161,6 +161,21 @@ class TelasTest(TestCase):
         self.assertIn("Como ler", padrao)
         self.assertIn("Como cada obra é classificada", padrao)
 
+    def test_filtro_sem_resultado_avisa_no_painel_e_no_json(self):
+        # Bug 22: o painel diz que não há obra (sem dica de mouse) e o mapa sabe que está vazio,
+        # também na troca htmx.
+        for cabecalho in ({}, {"HX-Request": "true"}):
+            r = self.client.get(reverse("obras:mapa"), {"q": "zzzzqqq"}, headers=cabecalho)
+            html = r.content.decode()
+            padrao = html[html.index('id="mapa-painel-padrao"'):]
+            padrao = padrao[:padrao.index("data-mapa-busca")]
+            self.assertIn("Nenhuma obra com estes filtros.", padrao)
+            self.assertNotIn("Passe o mouse", padrao)
+            self.assertNotIn("Municípios com mais obras mostradas", padrao)
+            self.assertTrue(r.context["dados_mapa"]["vazio"])
+        r = self.client.get(reverse("obras:mapa"), {"categoria": "todas"})
+        self.assertFalse(r.context["dados_mapa"]["vazio"])
+
     def test_dicas_de_mouse_tem_versao_para_toque(self):
         # Bug 27: no celular não há mouse; cada "Passe o mouse" tem a versão de toque ao lado.
         html = self.client.get(reverse("obras:mapa"), {"categoria": "todas"}).content.decode()

@@ -3,7 +3,7 @@
    situações. Os dados vêm prontos do servidor (bloco JSON #obras-dados, trocado pelo htmx a cada
    filtro). Sem JS, a lista e os indicadores continuam funcionando; sem internet, falta só o fundo. */
 import {
-  apresentacao, atualizarUrl, criarMapa, cor, escapar, interacao, LIMITES_PR, limitesMunicipais, manterAVista, maplibregl,
+  apresentacao, atualizarUrl, criarMapa, cor, escapar, estados, interacao, LIMITES_PR, limitesMunicipais, manterAVista, maplibregl,
   marcaSob, MOVIMENTO, numero, painelDoMapa, primeiraCamadaDeTexto, selecao, sincronizarLinks,
 } from "./mapa-base.js";
 
@@ -494,6 +494,9 @@ function aoFiltrar() {
   dados = novos;
   // Situação que sumiu do filtro não fica "oculta" escondida para a próxima vez.
   for (const c of [...ocultas]) if (!dados.legenda.some((i) => i.c === c)) ocultas.delete(c);
+  // Filtro sem resultado: o véu "Nenhuma obra com estes filtros" (bug 22); o template só o põe
+  // no carregamento da página.
+  estados(moldura).vazio(!!dados.vazio);
   // O município aberto continua aberto, com os números do filtro novo; a URL que o htmx empilhou
   // ganha o ?aberto= de volta, e "Ver em lista" (trocado por OOB) volta a levar o município.
   const aberto = painel.atual();

@@ -128,6 +128,7 @@ def mapa(request):
     # #mapa-anuncio: uma frase curta a cada filtro (a região viva não recebe a tela inteira).
     anuncio = f"Mostrando {intcomma(ind['total'])} obra{'' if ind['total'] == 1 else 's'} com estes filtros."
     dados_mapa["anuncio"] = anuncio
+    dados_mapa["vazio"] = not ind["total"]  # o véu "Nenhuma obra" também depois da troca htmx (bug 22)
     if painel and not parcial:
         n = painel["n"]
         anuncio = f"{aberto.nome}: {intcomma(n)} obra{'' if n == 1 else 's'} com sede aqui."

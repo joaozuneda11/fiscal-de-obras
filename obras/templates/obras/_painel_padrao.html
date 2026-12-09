@@ -3,10 +3,16 @@
 <div id="mapa-painel-padrao" class="space-y-5"{% if oob %} hx-swap-oob="true"{% endif %}>
   <div>
     <p class="fiscal-painel__titulo">Paraná</p>
+    {% if vazio %}
+    {# Bug 22: sem resultado, o painel diz isso e oferece o caminho de volta, sem dica de mouse. #}
+    <p class="mt-0.5 text-sm text-ink-700">Nenhuma obra com estes filtros.</p>
+    <p class="mt-2 text-sm"><a href="{{ filter_clear_url }}" class="font-medium text-ink-900 underline underline-offset-2 focus-ring">Limpar filtros</a></p>
+    {% else %}
     <p class="mt-0.5 text-sm text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">{{ resumo_mapa.obras|intcomma }}</span> obra{{ resumo_mapa.obras|pluralize }} no mapa, em <span class="tabular-nums">{{ resumo_mapa.municipios|intcomma }}</span> município{{ resumo_mapa.municipios|pluralize }}</p>
     {% if resumo_mapa.partes %}<span class="fiscal-barra mt-2" aria-hidden="true">{% for p in resumo_mapa.partes %}<span data-c="{{ p.c }}" style="width: {{ p.pct|stringformat:'s' }}%; background: var(--color-cat-{{ p.c }})"></span>{% endfor %}</span>{% endif %}
+    {% endif %}
   </div>
-  {% if ranking %}
+  {% if ranking and not vazio %}
   <div>
     <h2 class="mb-2 text-sm font-semibold text-ink-900">Municípios com mais obras mostradas</h2>
     <ol class="space-y-0.5">{% for m in ranking %}<li data-mapa-item="{{ m.cod|stringformat:"s" }}">
