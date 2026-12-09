@@ -61,6 +61,47 @@ Todos reproduzem igual no DEBUG (8010) e na produção (8011), exceto onde está
 | 33 | `heading-order` na lista da Itaipu (h1 → h3); `aria-label` num `div` sem papel na legenda de apontamentos | `/itaipu/lista/`, `/apontamentos/` | 03 |
 | 34 | `reais_curto` com espaço comum: "R$ 4,1 / bi" quebra na linha (`obras/templatetags/obras_formato.py:18,29,30`) | várias | 03 C8 |
 
+## Situação depois da F3 e da F4 (2026-12-09)
+
+Medido no contêiner `fiscal-ui-depois` (8012, `DEBUG=False`, imagem do worktree em `bdce9cc`). "Matriz" é `07-matriz-depois.md` (medidas em `capturas/depois-final/matriz.json`); "verificação" é `capturas/depois-final/resultado.json` (158 combinações, 4 larguras). "Não remedido" quer dizer que a evidência é o teste ou o commit, sem nova medida na F4.
+
+| # | Situação | Commit | Evidência |
+|---|---|---|---|
+| 1 | resolvido | `ac22321` | matriz 3.12: Voltar depois do filtro mantém Foz e o mapa vivo; 0 erros de console |
+| 2 | resolvido | `90e727b` | `curl -D -` em 8012 com `HX-Request`: `Vary: HX-Request` |
+| 3 | resolvido | `db45fa7` | verificação: 0 combinações com rolagem lateral (linha de base: 1) |
+| 4 | resolvido | `b922a30` | matriz 3.11: `/apontamentos/lista/?municipio=4108304` |
+| 5 | resolvido | `0d089e9` | verificação: mapa de apontamentos com Curitiba em 1280 tem 1.180 px de altura (antes 19.606) |
+| 6 | resolvido | `347ff78`, `2b085ec`, `9684428`, `7fb171e` | matriz 3.20: véu "Não foi possível carregar o mapa" com link para a lista, nos três |
+| 7 | resolvido, não remedido | `b481010` | ouvinte de `htmx:responseError` em `obras/static/obras/js/filtros.js:42` |
+| 8 | resolvido | `04189bf`, `18d42ff`, `2b085ec`, `9684428` | matriz 3.11: cabeçalho e painel acompanham município e filtro nos três |
+| 9 | resolvido | `2b085ec` | matriz 3.3: `/apontamentos/?fonte=tcu&municipio=4108304` |
+| 10 | resolvido | `347ff78`, `2b085ec` | matriz 3.15: a moldura inteira entra em tela cheia, com painel e legenda |
+| 11 | resolvido pela D6 (folha) | `347ff78`, `0a7bede` | matriz 3.14: folha de 496 a 812 px numa tela de 812. Resta P6 da matriz (chegar com município aberto) |
+| 12 | resolvido (D1/D5) | `2b085ec`, `9684428` | matriz 3.13: Tab chega ao ranking, Enter abre, o foco vai ao painel |
+| 13 | **parcial** | `2b085ec`, `56c5ca3` (tolerância de 8 px) | Curitiba: 69 % do círculo abre Curitiba (antes 19 %). Na Itaipu, o centro de Foz ainda abre outro município: pendente P4 da matriz |
+| 14 | resolvido (D7) | `2b085ec`, `875a21b` | o tamanho passou a faixas, e o texto diz "o tamanho indica a faixa" (matriz 3.2 e 3.6) |
+| 15 | resolvido | `5b5c67f`, `ce8ec3d` | matriz 3.13: foco em `section#painel-municipio` depois de Enter |
+| 16 | resolvido | `fa3501d`, `347ff78` (TCE-PR em `teal-700`, `assets/app.css:73`) | verificação: 0 `color-contrast` e 0 `link-in-text-block` nas páginas inteiras |
+| 17 | resolvido, não remedido | `cd6bf60` | o axe não mede o anel de foco |
+| 18 | resolvido, não remedido | `650d0d3` | separador e selo de paradas; a simulação de daltonismo não foi refeita |
+| 19 | resolvido, não remedido | `d8d4173` | a prévia fica no canto superior esquerdo, fora do caminho do cursor (matriz 3.7) |
+| 20 | resolvido | `8aa1248` | verificação: `erro-404` e `erro-500` em 4 larguras, status certo, axe 0 (o 500 é a página `server_error` do próprio servidor, servida por interceptação) |
+| 21 | resolvido (D9) | `1cb87a1` | o rótulo diz "obras com sede aqui" (matriz 3.7, 3.17) |
+| 22 | resolvido, com uma sobra | `6852371`, `39ad00a`, `2b085ec` | matriz 3.18. Sobra P3: `/?municipio=9999999` no mapa de obras não avisa |
+| 23 | resolvido | `2b085ec`, `9684428` | matriz 3.17: só `#mapa-anuncio`, com uma frase |
+| 24 | resolvido | `8bedbb3` | em 375 px, o cabeçalho "Situação" fica de x=204 a 314 (script `f4/sit375.mjs`) |
+| 25 | resolvido | `5fd33c0`, `bdce9cc` | `templates/cotton/kpi.html:5,7`: sem `truncate`, com `text-balance` |
+| 26 | **pendente** | — | "ver ressalva" continua só no `title` (`itaipu/templates/itaipu/_tabela_maiores.html:14`) e o cabeçalho da contagem é `sr-only` (`itaipu/templates/itaipu/painel.html:69`). Mostrar a ressalva pede escolher entre texto na linha e um controle que abre (o que um clique faz): decisão do usuário |
+| 27 | resolvido | `e893bba` | teste `obras/tests/test_telas.py:180` |
+| 28 | resolvido | `f098732` | teste `obras/tests/test_telas.py:465` |
+| 29 | resolvido, não remedido | `9684428`, `875a21b` | anel de seleção comum nos três (matriz 3.6, "Município aberto no painel") |
+| 30 | resolvido | `2b085ec`, `9684428` | matriz 3.5: créditos compactos e recolhidos nos três |
+| 31 | resolvido, não remedido | `593e0ad` | — |
+| 32 | resolvido | `b17e8a0` | matriz 3.3: `/?categoria=todas&aberto=4108304`, sem campos vazios |
+| 33 | resolvido | `550263f` | verificação: 0 violações moderadas em todas as combinações |
+| 34 | resolvido, não remedido | `4863e6d`, `650d0d3` | — |
+
 ## Riscos de produção (não observados; mexer depende do OK do usuário, porque é configuração de servidor)
 
 - Os estáticos não têm hash no nome, e o whitenoise serve com `max-age=60`. Depois de um deploy, o navegador pode misturar JS e CSS antigos por até 60 s. O `import` relativo dos módulos ES funciona hoje justamente por não haver manifesto; adotar `ManifestStaticFilesStorage` quebraria esses imports se nada mais mudar (02, "Diferenças DEBUG x produção").

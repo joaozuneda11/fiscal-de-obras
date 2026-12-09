@@ -93,3 +93,25 @@ Pela rubrica `impeccable audit`, o site tem **12/20**: acessibilidade 2, desempe
 - Zoom só de texto.
 - Contraste do texto sobre o mapa: o axe deixa como incompleto.
 - As paletas propostas: só calculadas, não renderizadas.
+
+## Depois (F4, 2026-12-09)
+
+Medido em `fiscal-ui-depois` (8012, `DEBUG=False`) com `docs/ui/verificacao/verificar.mjs`: 158 combinações página × estado × largura (375 com toque, 768, 1280, 1920), contra 128 na linha de base. As 30 novas são os estados inexistente e `?aberto=`, o 404 de detalhe, fragmento e instrumento, e as páginas 404 e 500. Resultado em `capturas/depois-final/resumo.md` e `resultado.json`. Prancha antes × depois em `capturas/comparativo-final/` (8 pranchas, 4 larguras × sem filtro e Curitiba). As capturas ficam fora do git.
+
+| Medida | Antes (8011, 128 comb.) | Depois (8012, 158 comb.) |
+|---|---|---|
+| axe crítico | 0 | 0 |
+| axe sério, páginas inteiras (regra × combinação) | 80 | **0** |
+| axe sério, fragmentos htmx (regra × combinação) | 4 | 4 (`target-size`, ver abaixo) |
+| axe moderado | 0 | 0 |
+| Erros e avisos de console, `pageerror` | 0 | 0 |
+| HTTP ≥ 400 inesperado, falhas de rede | 0 | 0 |
+| Combinações com rolagem lateral | 1 (Sobre em 375) | **0** |
+| Altura do mapa de apontamentos com Curitiba, 1280 | 19.606 px | 1.180 px |
+| Controles em cantos diferentes entre os 3 mapas | sim (01 §3.5) | nenhum, em 58 combinações de mapa |
+
+**Os 4 `target-size` do fragmento da Itaipu.** São 16 nós (4 por largura) em `/itaipu/municipio/4108304/`: os links "Convênio 45000…" de cada item. O fragmento é o HTML que o mapa busca para pôr no painel (`itaipu/views.py:85`, `obras/static/obras/js/itaipu.js:83`). Nenhum link do site aponta para ele, e ele vem sem folha de estilo (`curl` em 8012: 0 ocorrências de `stylesheet`). O axe mede os links com o estilo padrão do navegador, em linhas de texto coladas. Dentro da página, com o mesmo município aberto (`/itaipu/mapa/?municipio=4108304`), o `target-size` dá 0 nós em 375 e 1280, e o estado `mun-mais` do mapa da Itaipu dá axe 0 nas 4 larguras. Não é defeito de quem usa. Fica registrado porque a ressalva "nenhum alvo abaixo de 24 px" vale para as páginas, não para o fragmento solto.
+
+**Acabamento da Inter (`bdce9cc`).** Com a fonte real, cinco textos quebravam mal: o item do menu "Mapa de apontamentos", o item da legenda "Só patrocínio, sem convênio", a legenda aberta sob o "+" em 1280×800, as viúvas no h1 e nos parágrafos da Itaipu, e "Foz do Iguaçu" partido na tabela do painel. Foram 73 falhas na verificação própria antes e 1 depois. A que sobra é um dado de PDF sem espaços, que não quebra em lugar nenhum. Capturas em `capturas/inter/` (fora do git).
+
+**O que continua como antes:** as listas seguem com três formatos (03 C9) e o detalhe de instrumento com uma coluna. A padronização desta etapa foi a dos mapas.

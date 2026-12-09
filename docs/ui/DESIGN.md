@@ -68,7 +68,7 @@ Hoje, a maioria das 21 linhas da matriz (01 §3) diverge sem motivo, no todo ou 
 | Canto | Conteúdo |
 |---|---|
 | Superior esquerdo | **prévia**: cartão com o município ou ponto sob o cursor, foco ou primeiro toque |
-| Superior direito | **legenda** recolhível (`<details>`); começa aberta só quando o **mapa** tem pelo menos 50rem de largura (prévia e legenda lado a lado com uma faixa livre, cobrindo no máximo um quarto do mapa), e recolhida no resto, inclusive em 1280 px, onde o mapa tem cerca de 550 px |
+| Superior direito | **legenda** recolhível (`<details>`); começa aberta só quando o **mapa** tem pelo menos 50rem de largura (prévia e legenda lado a lado com uma faixa livre, cobrindo no máximo um quarto do mapa), e recolhida no resto, inclusive em 1280 px, onde o mapa tem cerca de 550 px. Aberta, nunca passa por baixo dos controles de baixo: termina acima da pilha de zoom, Enquadrar e tela cheia e rola por dentro quando não cabe (§13) |
 | Inferior direito | grupo único: zoom +/−, **Enquadrar o Paraná** e tela cheia |
 | Inferior esquerdo | **escala** métrica e créditos **compactos e recolhidos** depois do primeiro `idle` |
 
@@ -212,7 +212,24 @@ Cada mapa fica só com a sua fonte de dados, as camadas, o conteúdo da prévia 
 2. **Bugs que não dependem de decisão**, cada um em commit próprio, com teste quando der: em ordem, os bugs 2, 4, 5, 3, 20, 7, 6 e 15. Os testes entram em `apontamentos/tests/test_telas.py` e nos equivalentes novos em `obras/tests` e `itaipu/tests`.
 3. **`mapa-base.js`, tokens e `<c-mapa.moldura>`**, adotados primeiro em **apontamentos**, depois na **Itaipu** e por fim em **obras**. A cada mapa: comparação com a linha de base e `python manage.py test`.
 4. **Bugs que dependem das decisões**, conforme as respostas.
-5. **F4:** axe sem violação séria ou crítica, console limpo no 8011, prancha antes e depois, matriz refeita, contagem de linhas duplicadas e roteiro de teste com uma pessoa do gabinete.
+5. **F4:** axe sem violação séria ou crítica, console limpo em produção (contêiner novo no 8012; o 8011 ficou como o "antes"), prancha antes e depois, matriz refeita, contagem de linhas duplicadas e roteiro de teste com uma pessoa do gabinete. Resultado em `07-verificacao-final.md`.
+
+### 13. O que a implementação acrescentou (F3 e F4)
+
+Regras que não estavam escritas acima e que quem usa ou mantém o site precisa conhecer. Cada uma vem com o lugar no código.
+
+| Regra | Como funciona | Onde |
+|---|---|---|
+| **Legenda aberta só com o mapa ≥ 50rem** | A legenda começa aberta se o **mapa** (não a janela) tem pelo menos 50rem (800 px): prévia (16,5rem) e legenda (17rem) cabem lado a lado com uma faixa livre. Em 1280 px o mapa tem cerca de 550 px e ela começa recolhida; em 1920 px, aberta. Com o recorte vazio, começa recolhida | `obras/static/obras/js/mapa-base.js:30-35`, `:241-245` |
+| **Legenda nunca sob os controles** | O canto de cima à direita termina acima dos 4 botões de baixo (32 px, ou 44 px no toque, mais as margens); a legenda fica mais curta e rola por dentro. Com a folha do celular aberta, o limite sobe junto com ela | `assets/app.css`, regra `.fiscal-mapa .maplibregl-ctrl-top-right` |
+| **`?aberto=` no mapa de obras** | `?aberto=<código>` abre o painel do município **sem filtrar** (é a seleção, D1a); `?municipio=` continua sendo **filtro** (muda indicadores, mapa e lista). O clique no mapa e no ranking grava `aberto`, por `replaceState` (D4c). Nos mapas 2 e 3, `?municipio=` é a seleção, porque lá não há filtro de município | `obras/views.py:215-220` |
+| **Tolerância de 8 px no toque e no clique** | Se nenhuma marca está exatamente sob o ponto, vale a mais próxima numa caixa de 8 px em volta (distância à borda do círculo). Onde já havia marca no ponto, ganha a de cima, como antes | `mapa-base.js:511-527` (`marcaSob`) |
+| **1º toque desloca o mapa se a prévia cobre o ponto** | No celular, a prévia do 1º toque ocupa boa parte do mapa; se ela cobre o ponto tocado, o mapa anda o mínimo (no eixo que couber) para o ponto sair de baixo dela, e o 2º toque cai no município | `mapa-base.js:592-607` |
+| **O painel que se refaz fica com o foco** | Quem abriu pelo painel (ranking, caixa de município) ou estava nele quando ele se refaz (ex.: "Ver só este município") recebe o foco no próprio painel, e não no `body` (bug 15) | `mapa-base.js:438-449` |
+| **Cortes fixos do coroplético** | Nº de obras: **1 / 2–3 / 4–9 / 10+**. Valor previsto: **até R$ 1 mi / 1–5 / 5–20 / 20 mi+**. "Nenhuma obra" e, no modo valor, **"sem valor informado"** (hachura) são classes à parte. O mesmo tom vale o mesmo em qualquer filtro | `obras/static/obras/js/mapa.js:16-24`, `:336-346` |
+| **Painel padrão da Itaipu conta municípios** | Sem município aberto, o painel diz "N municípios com convênio e M só com patrocínio" (com os filtros, "…, com os filtros escolhidos"), em vez de um valor em reais | `itaipu/templates/itaipu/_painel_padrao.html:11` |
+| **Mesmo município nos outros mapas (D2b)** | O painel de um município tem "Ver {município} em: …" com os outros dois mapas e `?municipio=`. Ao chegar no mapa de obras por esse link, o município entra como **filtro** (não como `aberto`) | `obras/templates/obras/_municipio.html:25`, `apontamentos/…/_municipio.html:13`, `itaipu/…/_municipio.html:13` |
+| **A fonte é a Inter (D11)** | woff2 variável servido pelo site (`obras/static/obras/fonts`), com `font-display: swap`, preload do subconjunto latin e `tnum` nos números. É mais larga que as fontes do sistema: a legenda aberta tem 17rem, o menu lateral 12 px de margem, títulos usam `text-wrap: balance` e parágrafos `pretty`. A página 500 é autônoma e usa a pilha do sistema, de propósito | `assets/app.css:21-36`, `templates/base.html:10`, `templates/500.html` |
 
 ---
 

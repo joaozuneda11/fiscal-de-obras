@@ -1,5 +1,5 @@
 // Verificação de UI do fiscal-de-obras: capturas, console, axe, rolagem lateral e caixas dos mapas.
-// Uso: node verificar.mjs --base http://127.0.0.1:8011 --saida <pasta> [--paralelo 3] [--so mapa-obras,mapa-itaipu] [--larguras 375,1280]
+// Uso: node verificar.mjs --base http://127.0.0.1:8011 --saida <pasta> [--paralelo 3] [--so mapa-obras,mapa-itaipu] [--larguras 375,1280] [--html500 arquivo.html]
 // Não altera o projeto: a instância do MapLibre é exposta só dentro do Playwright (page.route no módulo vendorizado).
 import { chromium } from 'playwright';
 import { AxeBuilder } from '@axe-core/playwright';
@@ -24,6 +24,8 @@ const TAGS_AXE = ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'];
 const REGRAS_DOCUMENTO = ['html-has-lang', 'document-title', 'landmark-one-main', 'page-has-heading-one', 'region'];
 const CURITIBA = [-49.2733, -25.4284];
 const ALTURA_MAX_CAPTURA = Number(args['altura-captura'] || 20000);
+// Corpo do 500 renderizado pelo servidor (docker exec … server_error), servido na URL do estado simular500.
+const HTML500 = args.html500 ? fs.readFileSync(args.html500, 'utf8') : null;
 
 fs.mkdirSync(path.join(SAIDA, 'capturas'), { recursive: true });
 
@@ -186,15 +188,27 @@ async function rodar(browser, job) {
   const ctx = await browser.newContext({ ...opcoes, locale: 'pt-BR' });
   await instrumentar(ctx);
   const page = await ctx.newPage();
-  const log = { consoleErro: [], consoleAviso: [], pageerror: [], http: [], falhas: [], abortadas: [] };
+  const log = { consoleErro: [], consoleAviso: [], pageerror: [], http: [], falhas: [], abortadas: [], esperados: [] };
+  const esperado = estado.esperado || 200;
+  const urlPrincipal = BASE + estado.url;
+  if (estado.simular500) {
+    if (!HTML500) throw new Error('estado simular500 sem --html500');
+    await page.route(urlPrincipal, (r) => r.fulfill({ status: 500, contentType: 'text/html; charset=utf-8', body: HTML500 }));
+  }
   page.on('console', (msg) => {
     const t = msg.type(); const texto = msg.text();
     if (IGNORAR_CONSOLE.some((re) => re.test(texto))) return;
+    // O próprio documento com o status esperado (404, 500) não é erro da página.
+    if (esperado !== 200 && /Failed to load resource/.test(texto) && msg.location()?.url === urlPrincipal) { log.esperados.push(texto.slice(0, 200)); return; }
     if (t === 'error') log.consoleErro.push(texto.slice(0, 400));
     else if (t === 'warning') log.consoleAviso.push(texto.slice(0, 400));
   });
   page.on('pageerror', (e) => log.pageerror.push(String(e?.message || e).slice(0, 400)));
-  page.on('response', (r) => { if (r.status() >= 400) log.http.push(`${r.status()} ${r.url()}`); });
+  page.on('response', (r) => {
+    if (r.status() < 400) return;
+    if (r.url() === urlPrincipal && r.status() === esperado) { log.esperados.push(`${r.status()} ${r.url()}`); return; }
+    log.http.push(`${r.status()} ${r.url()}`);
+  });
   page.on('requestfailed', (r) => {
     const erro = r.failure()?.errorText || '';
     (/ERR_ABORTED/.test(erro) ? log.abortadas : log.falhas).push(`${erro} ${r.url()}`.slice(0, 300));
@@ -203,6 +217,8 @@ async function rodar(browser, job) {
   try {
     const resp = await page.goto(BASE + estado.url, { waitUntil: 'load', timeout: 45000 });
     res.status = resp?.status() ?? null;
+    res.esperado = esperado;
+    if (res.status !== esperado) log.http.push(`status ${res.status}, esperado ${esperado}: ${urlPrincipal}`);
     await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
     res.espera = pagina.mapa ? await esperarMapa(page) : (await page.waitForTimeout(500), null);
     res.layout = await page.evaluate(medirPagina);
@@ -285,7 +301,7 @@ async function trabalhador() {
     const job = jobs[i++];
     let r;
     for (let tentativa = 1; tentativa <= 2; tentativa++) {
-      try { r = await rodar(await navegador(), job); } catch (e) { r = { pagina: job.pagina.id, estado: job.estado.id, largura: job.largura, url: job.estado.url, erroExecucao: String(e?.message || e).slice(0, 500), log: { consoleErro: [], consoleAviso: [], pageerror: [], http: [], falhas: [], abortadas: [] } }; }
+      try { r = await rodar(await navegador(), job); } catch (e) { r = { pagina: job.pagina.id, estado: job.estado.id, largura: job.largura, url: job.estado.url, erroExecucao: String(e?.message || e).slice(0, 500), log: { consoleErro: [], consoleAviso: [], pageerror: [], http: [], falhas: [], abortadas: [], esperados: [] } }; }
       if (!(r.erroExecucao && CAIU.test(r.erroExecucao)) || tentativa === 2) break;
       console.log(`  repetindo ${job.pagina.id} ${job.estado.id} ${job.largura} (navegador caiu)`);
       if (browser && !browser.isConnected()) browser = null;
@@ -313,6 +329,7 @@ L.push(`# Resumo da verificação`, '', `- Base: \`${BASE}\``, `- Quando: ${meta
   `- 375 px com toque emulado (isMobile, hasTouch), altura 812; 768×1024; 1280×900; 1920×1080.`, '');
 const tot = { erro: 0, aviso: 0, pageerror: 0, http: 0, falhas: 0, abortadas: 0, serio: 0, critico: 0, lateral: 0, erroExec: 0 };
 for (const r of resultados) {
+  r.log.esperados = r.log.esperados || [];
   tot.erro += r.log.consoleErro.length; tot.aviso += r.log.consoleAviso.length; tot.pageerror += r.log.pageerror.length;
   tot.http += r.log.http.length; tot.falhas += r.log.falhas.length; tot.abortadas += r.log.abortadas.length;
   tot.serio += r.axe?.porImpacto.serious || 0; tot.critico += r.axe?.porImpacto.critical || 0;
@@ -346,7 +363,7 @@ L.push('', '## Mensagens (console, pageerror, HTTP, falhas)', '');
 if (!comLog.length) L.push('Nenhuma.');
 for (const r of comLog) {
   L.push(`- **${r.pagina} ${r.estado} ${r.largura}**`);
-  for (const [k, v] of Object.entries(r.log)) if (k !== 'abortadas') for (const t of [...new Set(v)].slice(0, 5)) L.push(`  - ${k}: \`${t.replace(/`/g, "'").slice(0, 200)}\`${v.filter((x) => x === t).length > 1 ? ' ×' + v.filter((x) => x === t).length : ''}`);
+  for (const [k, v] of Object.entries(r.log)) if (k !== 'abortadas' && k !== 'esperados') for (const t of [...new Set(v)].slice(0, 5)) L.push(`  - ${k}: \`${t.replace(/`/g, "'").slice(0, 200)}\`${v.filter((x) => x === t).length > 1 ? ' ×' + v.filter((x) => x === t).length : ''}`);
 }
 // posições dos controles
 const fmt = (it) => !it || it.canto === 'ausente' ? 'ausente' : `${it.canto}${it.caixa ? ` (${it.caixa.x},${it.caixa.y} ${it.caixa.w}×${it.caixa.h})` : ''}`;
