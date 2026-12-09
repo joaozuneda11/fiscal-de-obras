@@ -213,10 +213,14 @@ function previa(id, como) {
     : como === "toque" ? '<button type="button" data-mapa-acao class="fiscal-previa__acao focus-ring">Abrir no painel</button>'
     : como === "teclado" ? '<p class="mt-1.5 text-xs text-ink-500">Enter abre o município no painel.</p>'
     : '<p class="mt-1.5 text-xs text-ink-500">Clique para abrir o município no painel.</p>';
+  // D9: a contagem é pela sede da obra, e o rótulo diz quantas de outra sede também passam por ali.
+  const t = dados.municipios[String(id)]?.t || 0;
+  const tambem = t ? `; <span class="tabular-nums">${numero(t)}</span> ${m.n ? "também " : ""}${t === 1 ? "passa" : "passam"} por aqui` : "";
   return `<p class="fiscal-painel__titulo">${escapar(nome)}</p>
-    ${m.n ? `<p class="mt-0.5 text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">${numero(m.n)}</span> ${m.n === 1 ? "obra mostrada" : "obras mostradas"}, <span class="tabular-nums">${reais(m.v)}</span> previstos</p>
+    ${m.n ? `<p class="mt-0.5 text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">${numero(m.n)}</span> ${m.n === 1 ? "obra" : "obras"} com sede aqui${tambem}</p>
+      <p class="text-ink-600"><span class="tabular-nums">${reais(m.v)}</span> previstos</p>
       <div class="mt-2">${barra(m.c, m.n)}</div><div class="mt-2">${listaContagens(m.c)}</div>`
-      : '<p class="mt-0.5 text-ink-600">Nenhuma obra com estes filtros.</p>'}${acao}`;
+      : `<p class="mt-0.5 text-ink-600">${t ? `Nenhuma obra com sede aqui${tambem}.` : "Nenhuma obra com estes filtros."}</p>`}${acao}`;
 }
 
 // Prévia de uma marca que não é município (obra solta ou grupo).

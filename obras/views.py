@@ -10,6 +10,7 @@ from django.urls import reverse
 from django.utils.cache import patch_vary_headers
 
 from apontamentos.consultas import ultimas_coletas
+from apontamentos.forms import BuscaMunicipio
 from itaipu.consultas import ultima_coleta as ultima_coleta_itaipu
 
 from . import indicios
@@ -145,6 +146,9 @@ def mapa(request):
         "ranking": ranking,
         "resumo_mapa": mapa_dados.resumo(dados_mapa),
         "painel": painel,
+        # Caixa "Município" do painel padrão: abre o painel; sem JS, recarrega com os filtros da tela.
+        "busca": BuscaMunicipio(initial={"municipio": aberto.pk if aberto else None}),
+        "busca_filtros": [(k, v) for k, v in request.GET.items() if v and k not in ("municipio", "aberto", "page")],
         "anuncio": anuncio,
         "vazio": not ind["total"],
         "sinc": _ultima_sincronizacao(),

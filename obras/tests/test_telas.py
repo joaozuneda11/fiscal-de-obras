@@ -204,6 +204,25 @@ class TelasTest(TestCase):
         r = self.client.get(reverse("obras:mapa"), {"categoria": "todas"})
         self.assertEqual(r.context["ranking"][0]["url"], "/?categoria=todas&aberto=4128104")
 
+    def test_painel_padrao_tem_caixa_de_municipio_com_os_filtros(self):
+        html = self.client.get(reverse("obras:mapa"), {"categoria": "todas", "regiao": "", "aberto": "4128104"}).content.decode()
+        busca = html[html.index("<form method=\"get\" data-mapa-busca"):]
+        busca = busca[:busca.index("</form>")]
+        self.assertIn('<input type="hidden" name="categoria" value="todas">', busca)
+        self.assertNotIn('name="regiao"', busca)
+        self.assertNotIn('name="aberto"', busca)
+        self.assertIn('id="busca-municipio-municipio"', busca)
+        self.assertIn('<option value="4106902">Curitiba</option>', busca)
+
+    def test_ranking_e_previa_dizem_que_contam_pela_sede(self):
+        # D9: obra com sede em Umuarama que também passa por Curitiba conta em Umuarama.
+        Obra.objects.get(pk="A").municipios.add(4106902)
+        r = self.client.get(reverse("obras:mapa"), {"categoria": "todas"})
+        self.assertContains(r, "Contados pela sede da obra")
+        self.assertEqual(r.context["dados_mapa"]["municipios"]["4106902"]["t"], 1)
+        self.assertNotIn("t", r.context["dados_mapa"]["municipios"]["4128104"])
+        self.assertEqual(r.context["ranking"][1]["n"], 1)  # Curitiba: só a obra D, com sede lá
+
     def test_municipio_ativo_manda_o_codigo(self):
         r = self.client.get(reverse("obras:mapa"), {"municipio": "4106902"})
         self.assertEqual(r.context["dados_mapa"]["municipio_ativo_cod"], 4106902)

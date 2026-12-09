@@ -5,6 +5,8 @@ outra coisa. O JSON vai inteiro na página (bloco #obras-dados) e é trocado pel
 filtro; por isso cada ponto leva só o mínimo e o resto (nome, órgão, valor) vem no balão.
 """
 
+from collections import Counter
+
 from django.db.models import Count, Sum
 from django.urls import reverse
 
@@ -53,6 +55,16 @@ def _por_municipio(qs):
     return municipios
 
 
+def _tambem(qs):
+    """{cod_ibge: n} das obras ligadas ao município cuja sede é outro (D9: contam só na sede)."""
+    contagem = Counter(
+        municipio
+        for municipio, sede in Obra.municipios.through.objects.filter(obra__in=qs).values_list("municipio_id", "obra__municipio_id")
+        if municipio != sede
+    )
+    return dict(contagem)
+
+
 def _ranking(municipios, url_com, rotulos):
     ordenados = sorted(municipios.items(), key=lambda kv: (-sum(kv[1]["c"].values()), kv[1]["nome"]))[:TAMANHO_RANKING]
     if not ordenados:
@@ -82,9 +94,12 @@ def montar(qs, municipio_ativo, url_com):
     por_categoria = dict(qs.values_list("categoria").annotate(n=Count("id_projeto", distinct=True)).order_by())
     rotulos = dict(Obra.Categoria.choices)
     nome_ativo = Municipio.objects.filter(pk=municipio_ativo).values_list("nome", flat=True).first() if municipio_ativo else None
+    por_cod = {str(cod): {"c": m["c"], "v": m["v"]} for cod, m in municipios.items()}
+    for cod, n in _tambem(qs).items():
+        por_cod.setdefault(str(cod), {"c": {}, "v": {}})["t"] = n
     dados = {
         "pontos": _pontos(qs),
-        "municipios": {str(cod): {"c": m["c"], "v": m["v"]} for cod, m in municipios.items()},
+        "municipios": por_cod,
         "legenda": [{"c": c, "rotulo": rotulos[c], "n": por_categoria[c]} for c in ORDEM if por_categoria.get(c)],
         "url_resumo": reverse("obras:resumo", args=["__ID__"]),
         "municipio_ativo": nome_ativo,
@@ -99,6 +114,6 @@ def resumo(dados):
     no_mapa = len(dados["pontos"])
     return {
         "obras": no_mapa,
-        "municipios": len(dados["municipios"]),
+        "municipios": sum(1 for m in dados["municipios"].values() if m["c"]),
         "partes": [{"c": i["c"], "pct": round(100 * i["n"] / total, 2)} for i in dados["legenda"]] if total else [],
     }

@@ -1,5 +1,5 @@
 {% load humanize %}
-{# Estado padrão do painel do mapa (DESIGN §4, D5a): o recorte, os municípios com mais obras (contados pela sede) e "Como ler". Nas respostas htmx vai com oob=True. #}
+{# Estado padrão do painel do mapa (DESIGN §4, D5a): o recorte, os municípios com mais obras (contados pela sede, D9), a caixa de município e "Como ler". Nas respostas htmx vai com oob=True. #}
 <div id="mapa-painel-padrao" class="space-y-5"{% if oob %} hx-swap-oob="true"{% endif %}>
   <div>
     <p class="fiscal-painel__titulo">Paraná</p>
@@ -16,9 +16,14 @@
         <span class="sr-only"> ({% for p in m.partes %}{{ p.rotulo }}: {{ p.n|intcomma }}{% if not forloop.last %}, {% endif %}{% endfor %})</span>
       </a>
     </li>{% endfor %}</ol>
-    <p class="mt-2 text-xs text-ink-500">Passe o mouse para achar o município no mapa; clique para abrir o painel dele.</p>
+    <p class="mt-2 text-xs text-ink-500">Contados pela sede da obra; a que passa por mais de um município conta só na sede. Passe o mouse para achar o município no mapa; clique para abrir o painel dele.</p>
   </div>
   {% endif %}
+  <form method="get" data-mapa-busca>
+    {% for k, v in busca_filtros %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <c-campo-select :campo="busca.municipio" uid="busca-municipio" />
+    <noscript><button type="submit" class="mt-2 rounded-button border border-ink-300 bg-white px-3 py-1.5 text-sm font-medium">Ver o município</button></noscript>
+  </form>
   <details class="group border-t border-ink-200 pt-3">
     <summary class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control text-sm font-semibold text-ink-900 focus-ring [&::-webkit-details-marker]:hidden">Como ler<c-icone nome="chevron-down" class="size-4 text-ink-500 transition group-open:rotate-180" /></summary>
     <div class="mt-3 space-y-3">
