@@ -7,7 +7,7 @@
 {% endblock %}
 {% block eyebrow %}<p class="text-xs font-semibold tracking-wider text-ink-500 uppercase">Itaipu Binacional · Paraná</p>{% endblock %}
 {% block page_title %}Onde a Itaipu aplicou o dinheiro dos convênios no Paraná{% endblock %}
-{% block subtitle %}<p class="max-w-3xl text-ink-600">Círculo na sede de cada município, do tamanho do valor. Clique para ver os convênios, os patrocínios e as obras paralisadas do TCE-PR ali que citam a Itaipu.</p>{% endblock %}
+{% block subtitle %}<p class="max-w-3xl text-ink-600">Círculo na sede de cada município; o tamanho indica a faixa de valor dos convênios. Clique para ver os convênios, os patrocínios e as obras paralisadas do TCE-PR ali que citam a Itaipu.</p>{% endblock %}
 {% block actions %}
 <c-mapa.apresentacao />
 <c-ui.button href="{% url 'itaipu:painel' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}" data-mapa-recorte class="inline-flex! items-center gap-2"><c-icone nome="landmark" class="size-4" />Painel</c-ui.button>
@@ -24,14 +24,10 @@
 <c-mapa.moldura id="mapa-itaipu" rotulo="Mapa do valor dos convênios da Itaipu por município. A mesma informação está na lista."
                 malha="{% static 'obras/municipios-pr.geojson' %}" url_lista="{% url 'itaipu:lista' %}{% if request.GET %}?{{ request.GET.urlencode }}{% endif %}"
                 anuncio="{{ anuncio }}" :selecionado="municipio">
+  <c-slot name="legenda">{% include "itaipu/_legenda.html" %}</c-slot>
   <c-slot name="painel_padrao">{% include "itaipu/_painel_padrao.html" %}</c-slot>
   <c-slot name="painel_selecionado">{% if municipio %}{% include "itaipu/_municipio.html" with municipio=painel.municipio itens=painel.itens f=painel.f totais=painel.totais obras_itaipu=painel.obras_itaipu %}{% endif %}</c-slot>
-  <c-slot name="rodape">
-    <div class="space-y-2">
-      <p class="text-sm text-ink-600">A área do círculo cresce com o valor dos convênios. Município só com patrocínio aparece com círculo pequeno vazado. Convênios do Estado do PR com um único município no objeto contam nesse município.</p>
-      {% include "itaipu/_coleta.html" %}
-    </div>
-  </c-slot>
+  <c-slot name="rodape">{% include "itaipu/_coleta.html" %}</c-slot>
 </c-mapa.moldura>
 {{ dados|json_script:"itaipu-dados" }}
 {% endblock %}

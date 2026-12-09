@@ -7,6 +7,7 @@ from django.urls import reverse
 
 from apontamentos.forms import BuscaMunicipio
 from apontamentos.models import Apontamento
+from obras.faixas import faixas
 from obras.models import Municipio
 from obras.templatetags.obras_formato import reais_curto
 
@@ -15,6 +16,12 @@ from .models import Conjunto, Destino, Instrumento, Publicacao
 
 POR_PAGINA = 50
 RANKING = 10
+# Círculos do mapa: 5 faixas fixas do valor dos convênios (D7; contagens reais em docs/ui/04-cartografia.md §10.2).
+_R = "R$\u00a0"
+FAIXAS = faixas(
+    (1, 5_000_000, 20_000_000, 100_000_000, 1_000_000_000),
+    (f"até {_R}5\u00a0mi", f"{_R}5–20\u00a0mi", f"{_R}20–100\u00a0mi", f"{_R}100\u00a0mi–1\u00a0bi", f"acima de {_R}1\u00a0bi"),
+)
 
 def _contexto(request):
     f = consultas.filtros(request.GET)
@@ -74,6 +81,7 @@ def mapa(request):
     aberto = ctx["municipio"]
     ctx["dados"] = {
         "municipios": municipios,
+        "faixas": FAIXAS,
         "url_painel": reverse("itaipu:municipio", args=[0]).replace("/0/", "/__COD__/"),
         "url_lista": reverse("itaipu:lista"),
         "filtros": {k: str(v) for k, v in f.items() if k != "municipio"},
@@ -88,6 +96,7 @@ def mapa(request):
         ({"cod": cod, "nome": m["nome"], "valor": m["valor"], "n": m["n"]} for cod, m in municipios.items() if m["valor"] > 0),
         key=lambda m: (-m["valor"], m["nome"]),
     )[:RANKING]
+    ctx["faixas"] = FAIXAS
     ctx["busca"] = BuscaMunicipio(initial={"municipio": aberto.pk if aberto else None})
     # #mapa-anuncio: o recorte; com município aberto, o município. O JS volta à frase do recorte ao limpar.
     n = len(municipios)

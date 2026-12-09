@@ -306,3 +306,22 @@ class MapaComMolduraTest(TestCase):
 
     def test_botao_de_modo_apresentacao_no_cabecalho(self):
         self.assertIn("data-fiscal-apresentacao", self.pagina())
+
+    def test_legenda_com_as_cinco_faixas(self):
+        h = self.pagina()
+        legenda = h[h.index("data-mapa-legenda"):h.index("</details>", h.index("data-mapa-legenda"))]
+        self.assertIn("Convênios da Itaipu por município (R$)", legenda)
+        rotulos = re.findall(r'<span class="fiscal-faixas__circulo" style="--raio: (\d+)px"></span>([^<]+)</span>', legenda)
+        self.assertEqual(rotulos, [("4", "até R$\xa05\xa0mi"), ("6", "R$\xa05–20\xa0mi"), ("9", "R$\xa020–100\xa0mi"),
+                                   ("13", "R$\xa0100\xa0mi–1\xa0bi"), ("19", "acima de R$\xa01\xa0bi")])
+        self.assertIn("o tamanho indica a faixa de valor", legenda)
+        # Ordem do DESIGN §8: faixas, só patrocínio (anel vazado), anel de seleção, nota de local.
+        ordem = [legenda.index(t) for t in ("fiscal-faixas", "fiscal-amostra-vazado", "fiscal-amostra-selecao", "círculo na sede do município")]
+        self.assertEqual(ordem, sorted(ordem))
+        self.assertIn("Só patrocínio", legenda)
+        self.assertIn("convênios do Estado do PR com um único município no objeto contam nesse município", legenda)
+        self.assertNotIn("A área do círculo cresce", h)
+        # As mesmas faixas vão para o JS desenhar os círculos.
+        dados = self.client.get(reverse("itaipu:mapa")).context["dados"]
+        self.assertEqual([(f["de"], f["raio"]) for f in dados["faixas"]],
+                         [(1, 4), (5_000_000, 6), (20_000_000, 9), (100_000_000, 13), (1_000_000_000, 19)])

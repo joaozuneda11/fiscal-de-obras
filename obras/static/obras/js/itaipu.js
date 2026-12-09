@@ -1,9 +1,10 @@
 /* Mapa dos convênios da Itaipu, sobre a base comum (mapa-base.js). Um círculo por município, na
-   sede, pelo valor dos convênios; município só com patrocínio leva um círculo pequeno vazado. O
-   clique abre o painel do município (HTML pronto do servidor); a URL é substituída, não empilhada
-   (D4c). Sem JS, a lista mostra tudo; sem internet, falta só o fundo. */
+   sede, com tamanho por faixa do valor dos convênios (D7); município só com patrocínio leva um anel
+   pequeno vazado. O clique abre o painel do município (HTML pronto do servidor); a URL é
+   substituída, não empilhada (D4c). Sem JS, a lista mostra tudo; sem internet, falta só o fundo. */
 import {
-  apresentacao, cor, criarMapa, escapar, interacao, MOVIMENTO, numero, painelDoMapa, primeiraCamadaDeTexto, selecao,
+  apresentacao, cor, criarMapa, escapar, interacao, MOVIMENTO, numero, painelDoMapa, primeiraCamadaDeTexto, raioPorFaixa,
+  selecao,
 } from "./mapa-base.js";
 
 const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", notation: "compact", maximumFractionDigits: 1 });
@@ -63,22 +64,26 @@ function adicionarCamadas(malha) {
   mapa.addSource("municipios", { type: "geojson", data: malha });
   mapa.addLayer({ id: "municipios-linha", type: "line", source: "municipios", paint: { "line-color": cor("--color-mapa-limite-municipio"), "line-width": 0.4, "line-opacity": 0.7 } }, texto);
   mapa.addSource("itaipu", { type: "geojson", data: pontos(dados.municipios) });
-  // Mínimo 2: as paradas do "interpolate" precisam ser crescentes.
-  const maior = Math.max(2, ...Object.values(dados.municipios).map((m) => m.valor));
-  const raio = (extra = 0) => ["case", [">", ["get", "valor"], 0],
-    ["+", extra, ["interpolate", ["linear"], ["sqrt", ["get", "valor"]], 0, 6, Math.sqrt(maior), 30]], 5 + extra];
+  // Raio por faixa do valor dos convênios (D7), com os raios e o fator de zoom de apontamentos. Quem
+  // só tem patrocínio (valor 0) fica abaixo da 1ª faixa, com um anel de 3 px, menor que o menor cheio.
+  const faixas = [{ de: 0, raio: 3 }, ...dados.faixas];
+  const raio = (extra = 0) => raioPorFaixa(faixas, { valor: ["get", "valor"], extra });
   const tinta = cor("--color-mapa-magnitude");
   mapa.addLayer({
-    id: "itaipu-circulo", type: "circle", source: "itaipu",
+    id: "itaipu-circulo", type: "circle", source: "itaipu", filter: [">", ["get", "valor"], 0],
     // Pequenos por cima dos grandes, para o município vizinho continuar clicável.
     layout: { "circle-sort-key": ["-", 0, ["get", "valor"]] },
     paint: {
       "circle-radius": raio(),
+      // Opaco: no cruzamento, a cor não escurece. O contorno branco só separa os vizinhos.
       "circle-color": tinta,
-      "circle-opacity": ["case", [">", ["get", "valor"], 0], 0.72, 0],
-      "circle-stroke-color": ["case", [">", ["get", "valor"], 0], cor("--color-mapa-separador", "#ffffff"), tinta],
-      "circle-stroke-width": 1.5,
+      "circle-stroke-color": cor("--color-mapa-separador", "#ffffff"),
+      "circle-stroke-width": 1.25,
     },
+  });
+  mapa.addLayer({
+    id: "itaipu-vazado", type: "circle", source: "itaipu", filter: ["==", ["get", "valor"], 0],
+    paint: { "circle-radius": raio(), "circle-color": "rgba(0, 0, 0, 0)", "circle-stroke-color": tinta, "circle-stroke-width": 1.5 },
   });
   marcas = selecao(mapa, { fonte: "itaipu", raio });
 }
@@ -107,7 +112,7 @@ async function iniciar() {
   mapa = criado.mapa;
   adicionarCamadas(criado.malha);
   const controle = interacao(mapa, {
-    moldura, camada: "itaipu-circulo", previa, marcas,
+    moldura, camadas: ["itaipu-circulo", "itaipu-vazado"], previa, marcas,
     selecionar: painel.selecionar, limpar: painel.limpar, selecionado: painel.atual,
   });
   painel.aoEscolherNaBusca(controle.lembrarOrigem);

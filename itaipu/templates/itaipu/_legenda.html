@@ -1,0 +1,12 @@
+{# Legenda do mapa da Itaipu, na ordem do DESIGN §8: título, as 5 faixas de tamanho, o anel vazado de quem só tem patrocínio, o anel de seleção e a nota de local. As amostras são opacas e na cor dos círculos, como no mapa. #}
+<c-mapa.legenda titulo="Convênios da Itaipu por município (R$)">
+  <div class="fiscal-legenda--magnitude space-y-3">
+    <div>
+      <p class="fiscal-legenda__rotulo-grupo">Valor dos convênios: o tamanho indica a faixa de valor</p>
+      <div class="fiscal-faixas fiscal-faixas--lista">{% for fx in faixas %}<span><span class="fiscal-faixas__circulo" style="--raio: {{ fx.raio }}px"></span>{{ fx.rotulo }}</span>{% endfor %}</div>
+    </div>
+    <p class="fiscal-legenda__linha"><span class="fiscal-amostra-vazado" aria-hidden="true"></span>Só patrocínio, sem convênio</p>
+    <p class="fiscal-legenda__linha"><span class="fiscal-amostra-selecao" aria-hidden="true"></span>Município aberto no painel</p>
+    <p class="text-xs text-ink-500">Um círculo na sede do município; convênios do Estado do PR com um único município no objeto contam nesse município.</p>
+  </div>
+</c-mapa.legenda>
