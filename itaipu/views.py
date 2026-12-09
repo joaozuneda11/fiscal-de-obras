@@ -1,16 +1,20 @@
+from django.contrib.humanize.templatetags.humanize import intcomma
 from django.core.paginator import Paginator
 from django.db.models import F, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 
+from apontamentos.forms import BuscaMunicipio
 from apontamentos.models import Apontamento
 from obras.models import Municipio
+from obras.templatetags.obras_formato import reais_curto
 
 from . import consultas
 from .models import Conjunto, Destino, Instrumento, Publicacao
 
 POR_PAGINA = 50
+RANKING = 10
 
 def _contexto(request):
     f = consultas.filtros(request.GET)
@@ -35,19 +39,63 @@ def painel(request):
     })
     return render(request, "itaipu/painel.html", ctx)
 
+def _plural(n, singular, plural):
+    return f"{intcomma(n)} {singular if n == 1 else plural}"
+
+
+def anuncio_municipio(municipio, totais):
+    """Frase curta de #mapa-anuncio com um município aberto no painel."""
+    partes = []
+    if totais["n_convenios"]:
+        partes.append(f"{reais_curto(totais['convenios'])} em {_plural(totais['n_convenios'], 'convênio', 'convênios')}")
+    if totais["n_patrocinios"]:
+        partes.append(_plural(totais["n_patrocinios"], "patrocínio", "patrocínios"))
+    if not partes:
+        return f"Nenhum convênio ou patrocínio em {municipio.nome} com estes filtros."
+    return f"{municipio.nome}: {' e '.join(partes)}."
+
+
+def _painel_municipio(m, params):
+    """Contexto do painel de um município (itaipu/_municipio.html): itens com os filtros, totais e
+    obras paralisadas do TCE-PR no município que citam a Itaipu."""
+    f = {**consultas.filtros(params), "municipio": m.pk}
+    itens = consultas.recorte(f).order_by("conjunto", "-soma", F("valor_total").desc(nulls_last=True), "numero")
+    obras = Apontamento.objects.filter(ativo=True, itaipu=True, municipio=m).order_by("-data_referencia", "pk")
+    return {"municipio": m, "itens": itens, "f": f, "totais": consultas.totais(itens), "obras_itaipu": obras}
+
+
 def mapa(request):
     f, _, ctx = _contexto(request)
     # O mapa mostra todos os municípios do recorte; o filtro de município só abre o painel dele.
     qs_mapa = consultas.recorte({k: v for k, v in f.items() if k != "municipio"})
     ctx["totais"] = consultas.totais(qs_mapa)
     ctx["por_destino"] = consultas.por_destino(qs_mapa)
+    municipios = consultas.por_municipio(qs_mapa)
+    aberto = ctx["municipio"]
     ctx["dados"] = {
-        "municipios": consultas.por_municipio(qs_mapa),
+        "municipios": municipios,
         "url_painel": reverse("itaipu:municipio", args=[0]).replace("/0/", "/__COD__/"),
         "url_lista": reverse("itaipu:lista"),
         "filtros": {k: str(v) for k, v in f.items() if k != "municipio"},
-        "aberto": str(f["municipio"]) if "municipio" in f else None,
+        "aberto": str(aberto.pk) if aberto else None,
     }
+    com_convenio = [m for m in municipios.values() if m["valor"] > 0]
+    ctx["mapa_totais"] = {
+        "valor": sum(m["valor"] for m in com_convenio), "n": sum(m["n"] for m in com_convenio),
+        "municipios": len(com_convenio), "so_patrocinio": len(municipios) - len(com_convenio),
+    }
+    ctx["ranking"] = sorted(
+        ({"cod": cod, "nome": m["nome"], "valor": m["valor"], "n": m["n"]} for cod, m in municipios.items() if m["valor"] > 0),
+        key=lambda m: (-m["valor"], m["nome"]),
+    )[:RANKING]
+    ctx["busca"] = BuscaMunicipio(initial={"municipio": aberto.pk if aberto else None})
+    # #mapa-anuncio: o recorte; com município aberto, o município. O JS volta à frase do recorte ao limpar.
+    n = len(municipios)
+    geral = f"Mostrando {_plural(n, 'município', 'municípios')} com convênios ou patrocínios da Itaipu."
+    ctx["dados"]["anuncio"] = ctx["anuncio"] = geral
+    if aberto:
+        ctx["painel"] = _painel_municipio(aberto, request.GET)
+        ctx["anuncio"] = anuncio_municipio(aberto, ctx["painel"]["totais"])
     return render(request, "itaipu/mapa.html", ctx)
 
 
@@ -77,9 +125,4 @@ def municipio(request, cod_ibge):
     """Painel do município no mapa (HTML parcial): convênios, patrocínios e obras paralisadas do
     TCE-PR no município que citam a Itaipu."""
     m = get_object_or_404(Municipio, pk=cod_ibge)
-    f = {**consultas.filtros(request.GET), "municipio": m.pk}
-    itens = consultas.recorte(f).order_by("conjunto", "-soma", F("valor_total").desc(nulls_last=True), "numero")
-    obras = Apontamento.objects.filter(ativo=True, itaipu=True, municipio=m).order_by("-data_referencia", "pk")
-    return render(request, "itaipu/_municipio.html", {
-        "municipio": m, "itens": itens, "f": f, "totais": consultas.totais(itens), "obras_itaipu": obras,
-    })
+    return render(request, "itaipu/_municipio.html", _painel_municipio(m, request.GET))

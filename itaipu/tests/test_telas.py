@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal as D
 
 from django.test import TestCase
@@ -184,3 +185,124 @@ class ValorTotalTest(TestCase):
         r = self.client.get(reverse("itaipu:lista"), {"q": "novo"})
         self.assertContains(r, "R$\u00a02.000,00")
         self.assertContains(r, "parte da Itaipu R$\u00a01.500,00")
+
+
+class MapaComMolduraTest(TestCase):
+    """O mapa da Itaipu na moldura comum (docs/ui/DESIGN.md, seção Mapas)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        mun = lambda cod, nome, norm: Municipio.objects.create(cod_ibge=cod, nome=nome, nome_normalizado=norm, lat=-25, lon=-52)
+        cls.foz = mun(4108304, "Foz do Iguaçu", "foz do iguacu")
+        cls.cascavel = mun(4104808, "Cascavel", "cascavel")
+        cls.curitiba = mun(4106902, "Curitiba", "curitiba")
+        cls.abatia = mun(4100103, "Abatiá", "abatia")
+        coleta = Coleta.objects.create(status=Coleta.Status.OK)
+        arq = Arquivo.objects.create(conjunto="convenio", url="https://www.itaipu.gov.br/c.pdf", ano=2024, mes=5, sha256="a" * 64, caminho="a.pdf", coleta=coleta)
+        n = iter(range(1, 1000))
+
+        def inst(numero, municipio, valor, conjunto="convenio", ano=2024):
+            p = Publicacao.objects.create(arquivo=arq, pagina=1, linha=next(n), tipo="Convênio", categoria="original", numero=numero, valores={})
+            return Instrumento.objects.create(
+                conjunto=conjunto, numero=numero, primeira_publicacao=p, soma=True, ano=ano, mes=5, beneficiario=f"Entidade {numero}",
+                beneficiario_normalizado=f"entidade {numero}", objeto="Objeto", destino="municipio_pr", municipio=municipio,
+                valor_total=D(valor), valor_atual=D(valor), base_valor="itaipu" if conjunto == "convenio" else "valor")
+
+        inst("f1", cls.foz, "2800000000")
+        inst("f2", cls.foz, "4000000")
+        inst("c1", cls.cascavel, "250000000", ano=2023)
+        inst("p1", cls.curitiba, "150000", conjunto="patrocinio")
+        ca = ColetaApontamentos.objects.create(fonte=Fonte.TCEPR, status=ColetaApontamentos.Status.OK)
+        Apontamento.objects.create(coleta=ca, chave="x", fonte=Fonte.TCEPR, tipo=Tipo.PARALISADA, municipio=cls.foz, municipio_nome="Foz do Iguaçu",
+                                   titulo="Obra parada do Programa Mais que Energia", itaipu=True, url_fonte="https://exemplo.gov.br/x")
+
+    def pagina(self, **params):
+        r = self.client.get(reverse("itaipu:mapa"), params)
+        self.assertEqual(r.status_code, 200)
+        return r.content.decode()
+
+    def secao(self, html, inicio):
+        """O trecho de html que começa no marcador dado e termina no fechamento da <section>."""
+        i = html.index(inicio)
+        return html[i:html.index("</section>", i)]
+
+    def test_moldura_com_painel_padrao_e_ranking(self):
+        h = self.pagina()
+        self.assertIn("data-mapa-moldura", h)
+        self.assertIn('id="mapa-itaipu" data-mapa class="fiscal-mapa"', h)
+        self.assertIn("xl:grid-cols-[minmax(0,1fr)_var(--largura-painel)]", h)
+        padrao = self.secao(h, "<section data-mapa-padrao")
+        self.assertIn("Municípios com mais recursos dos convênios", padrao)
+        # Ordem por valor dos convênios; quem só tem patrocínio não entra no ranking.
+        self.assertLess(padrao.index(">Foz do Iguaçu<"), padrao.index(">Cascavel<"))
+        self.assertNotIn(">Curitiba<", padrao[:padrao.index("<form")])
+        self.assertRegex(padrao, r'<li data-mapa-item="4108304">\s*<a href="\?municipio=4108304"')
+        self.assertNotIn("Clique num círculo", h)
+        # Caixa de município: caminho por nome e por teclado (D5a).
+        self.assertRegex(padrao, r'<select[^>]*name="municipio"[^>]*id="busca-municipio-municipio"')
+        self.assertIn('<option value="4100103">Abatiá</option>', padrao)
+
+    def test_ranking_corta_nos_dez_primeiros(self):
+        arq = Arquivo.objects.get()
+        for i in range(12):
+            m = Municipio.objects.create(cod_ibge=4120000 + i, nome=f"Município {i:02d}", nome_normalizado=f"m{i}", lat=-24, lon=-51)
+            p = Publicacao.objects.create(arquivo=arq, pagina=1, linha=500 + i, tipo="Convênio", categoria="original", numero=f"r{i}", valores={})
+            Instrumento.objects.create(conjunto="convenio", numero=f"r{i}", primeira_publicacao=p, soma=True, ano=2024, mes=5, beneficiario="E",
+                                       beneficiario_normalizado="e", destino="municipio_pr", municipio=m, valor_total=D(1000 + i), base_valor="itaipu")
+        padrao = self.secao(self.pagina(), "<section data-mapa-padrao")
+        self.assertEqual(padrao.count("<li data-mapa-item="), 10)
+
+    def test_municipio_na_url_abre_o_painel_ja_pronto(self):
+        h = self.pagina(municipio="4108304", ano="2024")
+        self.assertIn("data-selecionado", h)
+        sel = self.secao(h, '<section id="painel-municipio"')
+        self.assertIn(">Foz do Iguaçu</h2>", sel)
+        self.assertIn("Mais que Energia", sel)  # obras paralisadas do TCE-PR que citam a Itaipu
+        self.assertRegex(sel, r'href="/itaipu/lista/\?[^"]*municipio=4108304')
+        self.assertRegex(self.secao(h, "<section data-mapa-padrao"), r"^<section data-mapa-padrao[^>]*hidden")
+
+    def test_links_do_painel_sem_separador_de_milhar_e_com_os_filtros(self):
+        h = self.client.get(reverse("itaipu:municipio", args=[4108304]), {"ano": "2024", "conjunto": "convenio"}).content.decode()
+        lista = re.search(r'<a href="(/itaipu/lista/\?[^"]*)"[^>]*>Ver em lista</a>', h).group(1)
+        for parte in ("municipio=4108304", "ano=2024", "conjunto=convenio"):
+            self.assertIn(parte, lista)
+        self.assertNotIn("4.108.304", h)
+
+    def test_ver_o_municipio_nos_outros_mapas(self):
+        h = self.client.get(reverse("itaipu:municipio", args=[4108304])).content.decode()
+        self.assertIn("Ver Foz do Iguaçu em:", h)
+        self.assertRegex(h, r'<a href="/\?municipio=4108304"[^>]*>Obras federais</a>')
+        self.assertRegex(h, r'<a href="/apontamentos/\?municipio=4108304"[^>]*>Apontamentos</a>')
+
+    def test_limpar_equivale_a_esc(self):
+        h = self.pagina(municipio="4108304", ano="2024")
+        self.assertRegex(self.secao(h, '<section id="painel-municipio"'),
+                         r'<a href="\?ano=2024" data-mapa-limpar data-mapa-limpar-painel[^>]*>[\s\S]*?Limpar</a>')
+
+    def test_corte_em_trinta_itens_com_link_para_a_lista(self):
+        arq = Arquivo.objects.get()
+        for i in range(31):
+            p = Publicacao.objects.create(arquivo=arq, pagina=1, linha=700 + i, tipo="Convênio", categoria="original", numero=f"k{i}", valores={})
+            Instrumento.objects.create(conjunto="convenio", numero=f"k{i}", primeira_publicacao=p, soma=True, ano=2024, mes=5, beneficiario="E",
+                                       beneficiario_normalizado="e", destino="municipio_pr", municipio=self.cascavel, valor_total=D(1000 + i), base_valor="itaipu")
+        h = self.client.get(reverse("itaipu:municipio", args=[4104808])).content.decode()
+        self.assertRegex(h, r'href="/itaipu/lista/\?[^"]*municipio=4104808[^"]*"[^>]*>Ver os 32 na lista</a>')
+
+    def test_anuncio_curto_e_painel_sem_aria_live(self):
+        h = self.pagina()
+        self.assertRegex(h, r'<p id="mapa-anuncio" class="sr-only" aria-live="polite">Mostrando 3 municípios com convênios ou patrocínios da Itaipu\.</p>')
+        self.assertEqual(h.count("aria-live"), 1)
+        h = self.pagina(municipio="4108304")
+        self.assertRegex(h, r'aria-live="polite">Foz do Iguaçu: R\$\xa02,8\xa0bi em 2 convênios\.</p>')
+
+    def test_links_do_cabecalho_e_filtros_acompanham_a_selecao(self):
+        h = self.pagina(ano="2024")
+        # O JS troca o município nesses links e formulários (data-mapa-recorte); os filtros já vêm no href.
+        for destino in ("/itaipu/lista/", "/itaipu/"):
+            self.assertRegex(h, r'<a\s[^>]*href="%s\?ano=2024"[^>]*data-mapa-recorte|<a\s[^>]*data-mapa-recorte[^>]*href="%s\?ano=2024"' % (destino, destino))
+        filtros = h[h.index('aria-label="Filtrar por tipo e destino"'):h.index("</nav>", h.index('aria-label="Filtrar por tipo e destino"'))]
+        self.assertEqual(filtros.count("data-mapa-recorte"), filtros.count("<a "))
+        self.assertRegex(h, r'<form method="get"[^>]*role="search"[^>]*data-mapa-recorte')
+
+    def test_botao_de_modo_apresentacao_no_cabecalho(self):
+        self.assertIn("data-fiscal-apresentacao", self.pagina())

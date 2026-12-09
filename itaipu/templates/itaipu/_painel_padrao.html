@@ -1,0 +1,25 @@
+{% load humanize l10n obras_formato %}
+{# Estado padrão do painel do mapa (DESIGN §4, D5a): o recorte, os municípios com mais recursos dos convênios (links que abrem o painel; sem JS, recarregam com ?municipio=) e a caixa de município. É o caminho por teclado. #}
+<div>
+  <p class="fiscal-painel__titulo">Paraná</p>
+  <p class="mt-0.5 text-sm text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">{{ mapa_totais.valor|reais_curto }}</span> em <span class="tabular-nums">{{ mapa_totais.n|intcomma }}</span> convênio{{ mapa_totais.n|pluralize }} com <span class="tabular-nums">{{ mapa_totais.municipios|intcomma }}</span> município{{ mapa_totais.municipios|pluralize }}{% if mapa_totais.so_patrocinio %}; <span class="tabular-nums">{{ mapa_totais.so_patrocinio|intcomma }}</span> município{{ mapa_totais.so_patrocinio|pluralize }} só com patrocínio{% endif %}{% if f.conjunto or f.destino or f.ano or f.q %}, com os filtros escolhidos{% endif %}.</p>
+</div>
+{% if ranking %}
+<div>
+  <h2 class="mb-2 text-sm font-semibold text-ink-900">Municípios com mais recursos dos convênios</h2>
+  <ol class="space-y-0.5">{% with maior=ranking.0.valor %}{% for m in ranking %}
+    <li data-mapa-item="{{ m.cod }}">
+      <a href="{% querystring municipio=m.cod page=None %}" class="fiscal-ranking__linha focus-ring">
+        <span class="flex items-baseline justify-between gap-2 text-sm"><span class="truncate text-ink-800">{{ m.nome }}</span><span class="font-medium whitespace-nowrap text-ink-900 tabular-nums">{{ m.valor|reais_curto }}</span></span>
+        <span class="fiscal-ranking__barra" aria-hidden="true"><span class="fiscal-ranking__parte" style="width: max(0.25rem, {% widthratio m.valor maior 100 %}%); background: var(--color-mapa-magnitude)"></span></span>
+        <span class="sr-only"> ({{ m.n|intcomma }} convênio{{ m.n|pluralize }})</span>
+      </a>
+    </li>{% endfor %}{% endwith %}
+  </ol>
+</div>
+{% endif %}
+<form method="get" data-mapa-busca>
+  {% for k, v in request.GET.items %}{% if k == "conjunto" or k == "destino" or k == "ano" or k == "q" %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endif %}{% endfor %}
+  <c-campo-select :campo="busca.municipio" uid="busca-municipio" />
+  <noscript><button type="submit" class="mt-2 rounded-button border border-ink-300 bg-white px-3 py-1.5 text-sm font-medium">Ver o município</button></noscript>
+</form>
