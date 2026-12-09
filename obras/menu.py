@@ -4,9 +4,9 @@ from django.urls import reverse
 def build(request):
     """Menu lateral. `atual` marca o item da página aberta (aria-current)."""
     itens = [
-        ("Obras federais no PR", [("Mapa", "obras:mapa", "map-pin"), ("Lista de obras", "obras:lista", "file-text")]),
+        ("Obras federais no PR", [("Mapa de obras", "obras:mapa", "map-pin"), ("Lista de obras", "obras:lista", "file-text")]),
         ("Tribunais de contas", [("Mapa de apontamentos", "apontamentos:mapa", "scale"), ("Lista de apontamentos", "apontamentos:lista", "list")]),
-        ("Itaipu Binacional", [("Painel", "itaipu:painel", "landmark"), ("Mapa", "itaipu:mapa", "map-pin"), ("Lista", "itaipu:lista", "list")]),
+        ("Itaipu Binacional", [("Painel da Itaipu", "itaipu:painel", "landmark"), ("Mapa de convênios", "itaipu:mapa", "map-pin"), ("Lista de convênios", "itaipu:lista", "list")]),
         ("Transparência", [("Sobre os dados", "obras:sobre", "info")]),
     ]
     nome_atual = getattr(getattr(request, "resolver_match", None), "view_name", None)
