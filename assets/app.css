@@ -393,6 +393,10 @@
 .fiscal-mapa .maplibregl-ctrl-scale { border-color: var(--color-ink-500); color: var(--color-ink-700); background: rgb(255 255 255 / 0.8); }
 .fiscal-mapa .maplibregl-ctrl-attrib { font-size: 11px; }
 .fiscal-mapa .maplibregl-cooperative-gesture-screen { font-size: var(--text-lg); }
+/* A prévia não segura o mouse (bug 19): ao aparecer sobre o cursor, o mapa por baixo continua
+   recebendo o movimento e o clique, em vez de ela sumir e voltar. Com o botão do toque, segura. */
+.fiscal-mapa .fiscal-previa.maplibregl-ctrl { pointer-events: none; }
+.fiscal-mapa .fiscal-previa.maplibregl-ctrl:has([data-mapa-acao]) { pointer-events: auto; }
 /* Folha do celular: os controles de baixo sobem junto com ela, para não ficarem por baixo. Fora
    de camada pelo mesmo motivo acima (o maplibre-gl.css fixa bottom: 0). */
 @media (max-width: 79.98rem) {
