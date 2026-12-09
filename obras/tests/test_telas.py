@@ -209,3 +209,12 @@ class TelasTest(TestCase):
             r = self.client.get(reverse(nome))
             self.assertRegex(r.content.decode(), r'<p id="filtros-obras-erro" role="alert"[^>]*hidden')
             self.assertContains(r, "obras/js/filtros.js")
+
+    def test_controles_da_lista_tem_id_estavel_para_o_foco(self):
+        # O htmx devolve o foco ao elemento de mesmo id depois da troca outerHTML.
+        r = self.client.get(reverse("obras:lista"), {"categoria": "todas", "por_pagina": 20}, headers={"HX-Request": "true"})
+        html = r.content.decode()
+        self.assertIn('id="lista-ordem-valor_previsto"', html)
+        self.assertIn('id="lista-por-pagina"', html)
+        self.assertIn('id="lista-pagina-1"', html)
+        self.assertIn('data-foco-resultados tabindex="-1"', html)

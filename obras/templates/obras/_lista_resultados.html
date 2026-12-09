@@ -7,7 +7,7 @@
 <div class="mb-4">{% include "obras/_cobertura_gastos.html" %}</div>
 <div class="overflow-hidden rounded-box border border-box-border bg-surface shadow-[var(--shadow-box)]">
   <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink-200 px-4 py-3">
-    <div class="space-y-0.5"><h2 class="font-semibold text-ink-900">Obras mostradas</h2>
+    <div class="space-y-0.5"><h2 class="font-semibold text-ink-900 outline-none" data-foco-resultados tabindex="-1">Obras mostradas</h2>
       <p class="text-xs text-ink-500">Situação, atraso, execução física e valor previsto: <c-selo fonte="obrasgov" :data="sinc.data_dados" /></p></div>
     <p class="text-sm text-ink-600"><strong class="text-ink-900 tabular-nums">{{ page_obj.paginator.count|intcomma }}</strong> obra{{ page_obj.paginator.count|pluralize }}</p>
   </div>
@@ -38,19 +38,19 @@
   </c-ui.table>
   <div class="flex flex-wrap items-center justify-between gap-3 border-t border-ink-200 px-4 py-3 text-sm">
     <label class="flex items-center gap-2 text-ink-600">Linhas por página
-      <select name="por_pagina" form="filtros-obras" hx-get="{{ request.path }}" hx-include="#filtros-obras" hx-push-url="true" class="rounded-control border border-ink-300 bg-white py-1 pr-7 pl-2 text-sm focus-ring">
+      <select name="por_pagina" id="lista-por-pagina" form="filtros-obras" hx-get="{{ request.path }}" hx-include="#filtros-obras" hx-push-url="true" class="rounded-control border border-ink-300 bg-white py-1 pr-7 pl-2 text-sm focus-ring">
         {% for n in per_page_options_list %}<option value="{{ n }}"{% if n == page_obj.paginator.per_page %} selected{% endif %}>{{ n }}</option>{% endfor %}
       </select>
     </label>
     <p class="text-ink-600 tabular-nums">{{ page_obj.start_index|intcomma }}–{{ page_obj.end_index|intcomma }} de {{ page_obj.paginator.count|intcomma }}</p>
     <nav aria-label="Paginação"><ul class="flex items-center gap-1">
-      <li>{% if page_obj.has_previous %}<a href="{% querystring page=page_obj.previous_page_number %}" class="inline-flex h-9 min-w-9 items-center justify-center rounded-control px-2 text-ink-600 hover:bg-ink-100 focus-ring" aria-label="Página anterior"><c-icone nome="chevron-left" class="size-4" /></a>{% else %}<span class="inline-flex h-9 min-w-9 items-center justify-center px-2 text-ink-300" aria-hidden="true"><c-icone nome="chevron-left" class="size-4" /></span>{% endif %}</li>
+      <li>{% if page_obj.has_previous %}<a href="{% querystring page=page_obj.previous_page_number %}" id="lista-pagina-anterior" class="inline-flex h-9 min-w-9 items-center justify-center rounded-control px-2 text-ink-600 hover:bg-ink-100 focus-ring" aria-label="Página anterior"><c-icone nome="chevron-left" class="size-4" /></a>{% else %}<span class="inline-flex h-9 min-w-9 items-center justify-center px-2 text-ink-300" aria-hidden="true"><c-icone nome="chevron-left" class="size-4" /></span>{% endif %}</li>
       {% for num in page_obj|elided_page_range %}
         {% if num == "..." %}<li class="px-1 text-ink-400" aria-hidden="true">…</li>
-        {% elif num == page_obj.number %}<li><a href="{% querystring page=num %}" aria-current="page" class="inline-flex h-9 min-w-9 items-center justify-center rounded-control bg-accent px-3 text-accent-foreground tabular-nums">{{ num }}</a></li>
-        {% else %}<li><a href="{% querystring page=num %}" class="inline-flex h-9 min-w-9 items-center justify-center rounded-control px-3 text-ink-600 tabular-nums hover:bg-ink-100 focus-ring">{{ num }}</a></li>{% endif %}
+        {% elif num == page_obj.number %}<li><a href="{% querystring page=num %}" id="lista-pagina-{{ num }}" aria-current="page" class="inline-flex h-9 min-w-9 items-center justify-center rounded-control bg-accent px-3 text-accent-foreground tabular-nums">{{ num }}</a></li>
+        {% else %}<li><a href="{% querystring page=num %}" id="lista-pagina-{{ num }}" class="inline-flex h-9 min-w-9 items-center justify-center rounded-control px-3 text-ink-600 tabular-nums hover:bg-ink-100 focus-ring">{{ num }}</a></li>{% endif %}
       {% endfor %}
-      <li>{% if page_obj.has_next %}<a href="{% querystring page=page_obj.next_page_number %}" class="inline-flex h-9 min-w-9 items-center justify-center rounded-control px-2 text-ink-600 hover:bg-ink-100 focus-ring" aria-label="Próxima página"><c-icone nome="chevron-right" class="size-4" /></a>{% else %}<span class="inline-flex h-9 min-w-9 items-center justify-center px-2 text-ink-300" aria-hidden="true"><c-icone nome="chevron-right" class="size-4" /></span>{% endif %}</li>
+      <li>{% if page_obj.has_next %}<a href="{% querystring page=page_obj.next_page_number %}" id="lista-pagina-proxima" class="inline-flex h-9 min-w-9 items-center justify-center rounded-control px-2 text-ink-600 hover:bg-ink-100 focus-ring" aria-label="Próxima página"><c-icone nome="chevron-right" class="size-4" /></a>{% else %}<span class="inline-flex h-9 min-w-9 items-center justify-center px-2 text-ink-300" aria-hidden="true"><c-icone nome="chevron-right" class="size-4" /></span>{% endif %}</li>
     </ul></nav>
   </div>
 </div>

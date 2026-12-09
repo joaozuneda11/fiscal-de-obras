@@ -1,6 +1,8 @@
 /* Filtros de obras (mapa e lista): avisa quando a troca do htmx falha.
    Sem isto, um erro do servidor ou da rede passava em silêncio, e uma resposta sem o
-   contêiner dos resultados o removia da página (a troca é outerHTML), desligando os filtros. */
+   contêiner dos resultados o removia da página (a troca é outerHTML), desligando os filtros.
+   Também cuida do foco: o htmx o devolve ao controle de mesmo id; se o controle não existe na
+   resposta (ex.: "Próxima página" na última página), o foco vai ao começo dos resultados. */
 (function () {
   "use strict";
 
@@ -40,4 +42,19 @@
   });
 
   document.body.addEventListener("htmx:afterSwap", function (e) { if (doAlvo(e)) limpar(); });
+
+  var focoNosResultados = false;
+  document.body.addEventListener("htmx:beforeSwap", function (e) {
+    if (!doAlvo(e)) return;
+    var ativo = document.activeElement;
+    focoNosResultados = !!ativo && ativo !== document.body && e.detail.target.contains(ativo);
+  });
+  document.body.addEventListener("htmx:afterSettle", function (e) {
+    if (!doAlvo(e) || !focoNosResultados) return;
+    focoNosResultados = false;
+    var ativo = document.activeElement;
+    if (ativo && ativo !== document.body) return;
+    var inicio = document.querySelector("#" + idAlvo + " [data-foco-resultados]");
+    if (inicio) inicio.focus();
+  });
 })();
