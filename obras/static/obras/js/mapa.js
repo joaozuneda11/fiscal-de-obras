@@ -525,6 +525,15 @@ async function iniciar() {
   // (o fechamento da obra anterior roda no mesmo clique). O clique fora de obra fecha em interceptar.
   balao = new maplibregl.Popup({ offset: 12, maxWidth: "20rem", focusAfterOpen: true, closeOnClick: false });
   balao.on("close", () => { aberturaBalao++; });
+  // Esc fecha primeiro o balão da obra (bug 31); o foco volta ao mapa, de onde ele foi aberto.
+  // Na captura e com preventDefault, o Esc da moldura (que limpa o painel) fica para o próximo.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented || !balao.isOpen()) return;
+    e.preventDefault();
+    const dentro = balao.getElement()?.contains(document.activeElement);
+    balao.remove();
+    if (dentro) mapa.getCanvas().focus();
+  }, true);
   controle = interacao(mapa, {
     moldura, camadas: ["municipios"], previa, marcas, interceptar,
     selecionar: painel.selecionar, limpar: painel.limpar, selecionado: painel.atual,
