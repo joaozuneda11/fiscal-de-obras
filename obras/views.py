@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from urllib.parse import urlencode
 
 from django.core.paginator import Paginator
 from django.db.models import Avg, Count, F, Q, Sum
@@ -13,10 +14,11 @@ from itaipu.consultas import ultima_coleta as ultima_coleta_itaipu
 from . import indicios
 from . import mapa as mapa_dados
 from .filtros import FiltroObras
-from .models import CasoVerificado, Empenho, Obra, Sincronizacao, SincronizacaoGastos
+from .models import CasoVerificado, Empenho, Municipio, Obra, Sincronizacao, SincronizacaoGastos
 from .sync.gastos import CATEGORIAS_FOCO
 
 POR_PAGINA = (20, 50, 100)
+MAIORES_OBRAS = 5
 
 
 def _pede_parcial(request):
@@ -130,6 +132,52 @@ def mapa(request):
     }
     template = "obras/_mapa_resultados.html" if parcial else "obras/mapa.html"
     return _render_htmx(request, template, contexto)
+
+
+def _com_filtros(url, request, **trocas):
+    """`url` com os filtros da tela e as trocas, sem campos vazios (bug 32), página nem seleção."""
+    params = {k: v for k, v in request.GET.items() if v and k not in ("page", "aberto")}
+    for k, v in trocas.items():
+        if v in (None, ""):
+            params.pop(k, None)
+        else:
+            params[k] = str(v)
+    return f"{url}?{urlencode(params)}" if params else url
+
+
+def municipio(request, cod_ibge):
+    """Painel do município no mapa (HTML parcial, D1a): os números do município por situação, pela
+    sede da obra (D9), as maiores obras e os atalhos. Respeita os filtros da tela, menos o de município."""
+    m = get_object_or_404(Municipio, pk=cod_ibge)
+    form = FiltroObras({k: v for k, v in request.GET.items() if k != "municipio"})
+    qs = form.aplicar(Obra.objects.filter(ativa_na_fonte=True))
+    sede = qs.filter(municipio=m)
+    por_cat = dict(sede.values_list("categoria").annotate(n=Count("id_projeto")).order_by())
+    n = sum(por_cat.values())
+    rotulos = dict(Obra.Categoria.choices)
+    agg = sede.aggregate(valor=Sum("valor_previsto"), sem_valor=Count("id_projeto", filter=Q(valor_previsto=None)))
+    filtrado = request.GET.get("municipio") == str(m.pk)
+    mapa_url, lista_url = reverse("obras:mapa"), reverse("obras:lista")
+    return render(request, "obras/_municipio.html", {
+        "municipio": m,
+        "n": n,
+        # Obras ligadas ao município (o filtro usa essa ligação) cuja sede é outro município.
+        "tambem": qs.filter(municipios=m).exclude(municipio=m).count(),
+        "situacoes": [
+            {"c": c, "rotulo": rotulos[c], "n": por_cat[c], "pct": round(100 * por_cat[c] / n, 2)}
+            for c in mapa_dados.ORDEM if por_cat.get(c)
+        ],
+        "valor": agg["valor"],
+        "sem_valor": agg["sem_valor"],
+        "maiores": sede.order_by(F("valor_previsto").desc(nulls_last=True), "nome")[:MAIORES_OBRAS],
+        "filtrado": filtrado,
+        "urls": {
+            "so_este": _com_filtros(mapa_url, request, municipio=m.pk),
+            "voltar_parana": _com_filtros(mapa_url, request, municipio=None),
+            "lista": _com_filtros(lista_url, request, municipio=m.pk),
+            "limpar": _com_filtros(mapa_url, request),
+        },
+    })
 
 
 def resumo(request, id_projeto):

@@ -268,3 +268,88 @@ class PaginasDeErroTest(TestCase):
         self.assertIn("Erro no servidor", html)
         self.assertIn('href="/"', html)
 
+
+
+class PainelMunicipioTest(TestCase):
+    """Painel do município no mapa de obras (D1a): números por situação, maiores obras e atalhos."""
+
+    @classmethod
+    def setUpTestData(cls):
+        Municipio.objects.create(cod_ibge=4128104, nome="Umuarama", nome_normalizado="umuarama", lat=-23.76, lon=-53.32)
+        Municipio.objects.create(cod_ibge=4123303, nome="Santa Cruz de Monte Castelo", nome_normalizado="santa cruz de monte castelo", lat=-22.95, lon=-53.29)
+        projetos = [
+            projeto("A", situacao="Paralisada", investimentos_previstos=[{"vl_investimento_previsto": 5000000.0, "desc_nome_fonte_recurso": "Federal"}]),
+            projeto("B", situacao="Em execução", dt_final_prevista="2025-01-01"),
+            projeto("C", situacao="Concluída"),
+            projeto("S1", situacao="Paralisada", desc_nome="Escola de Santa Cruz"),
+            projeto("S2", situacao="Em execução", dt_final_prevista="2025-01-01", investimentos_previstos=[]),
+        ]
+        geos = [geometria(i) for i in ("A", "B", "C")] + [geometria(i, 4123303, "Santa Cruz de Monte Castelo") for i in ("S1", "S2")]
+        sincronizar(cliente=ClienteFalso(projetos, geometrias=geos), hoje=date(2026, 11, 28))
+        # A obra A tem sede em Umuarama e também passa por Santa Cruz de Monte Castelo.
+        Obra.objects.get(pk="A").municipios.add(4123303)
+
+    def painel(self, cod, **params):
+        return self.client.get(reverse("obras:municipio", args=[cod]), params)
+
+    def test_parcial_com_titulo_e_contagens_por_situacao_pela_sede(self):
+        r = self.painel(4128104, categoria="todas")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotContains(r, "<html")
+        self.assertContains(r, '<h2 class="text-lg font-semibold text-balance text-ink-900">Umuarama</h2>', html=False)
+        self.assertEqual(r.context["n"], 3)
+        self.assertEqual([(s["c"], s["n"]) for s in r.context["situacoes"]], [("parada", 1), ("atrasada", 1), ("concluida", 1)])
+        self.assertContains(r, 'class="fiscal-barra"')
+
+    def test_rotulo_diz_que_conta_pela_sede_e_quantas_tambem_passam(self):
+        # D9: Santa Cruz tem 2 obras com sede e a obra A, de Umuarama, também passa por lá (2 contra 3).
+        r = self.painel(4123303, categoria="todas")
+        self.assertEqual((r.context["n"], r.context["tambem"]), (2, 1))
+        self.assertContains(r, "obras com sede aqui; <span class=\"tabular-nums\">1</span> também passa por aqui", html=False)
+        r = self.painel(4128104, categoria="todas")
+        self.assertEqual(r.context["tambem"], 0)
+        self.assertContains(r, "obras com sede aqui")
+        self.assertNotContains(r, "também passa")
+
+    def test_respeita_os_filtros_menos_o_municipio(self):
+        # Padrão: paradas e atrasadas. O filtro de município (outro) não muda o painel deste.
+        r = self.painel(4128104, municipio="4123303")
+        self.assertEqual(r.context["n"], 2)
+        self.assertEqual([s["c"] for s in r.context["situacoes"]], ["parada", "atrasada"])
+
+    def test_maiores_obras_com_link_para_o_detalhe(self):
+        r = self.painel(4128104, categoria="todas")
+        self.assertEqual([o.pk for o in r.context["maiores"]][0], "A")
+        self.assertContains(r, f'href="{reverse("obras:detalhe", args=["A"])}"')
+        self.assertContains(r, "R$ 5,0 mi")
+
+    def test_ver_so_este_municipio_aplica_o_filtro_com_a_querystring_certa(self):
+        r = self.painel(4123303, categoria="todas", regiao="", q="")
+        html = r.content.decode()
+        self.assertRegex(html, r'<a href="/\?categoria=todas&amp;municipio=4123303"[^>]*data-filtrar-municipio="4123303"[^>]*>Ver só este município</a>')
+        self.assertIn(f'href="{reverse("obras:lista")}?categoria=todas&amp;municipio=4123303"', html)
+        self.assertNotIn("4.123.303", html)
+
+    def test_municipio_ja_filtrado_oferece_voltar_ao_parana(self):
+        r = self.painel(4123303, categoria="todas", municipio="4123303")
+        self.assertTrue(r.context["filtrado"])
+        self.assertNotContains(r, "Ver só este município")
+        self.assertRegex(r.content.decode(), r'<a href="/\?categoria=todas"[^>]*data-voltar-parana[^>]*>Voltar ao Paraná</a>')
+
+    def test_limpar_e_ver_em_apontamentos_e_itaipu_sem_separador_de_milhar(self):
+        html = self.painel(4123303).content.decode()
+        self.assertRegex(html, r'(?s)<a href="/"[^>]*data-mapa-limpar[^>]*>.*?Limpar</a>')
+        self.assertIn("Ver Santa Cruz de Monte Castelo em:", html)
+        self.assertIn(f'href="{reverse("apontamentos:mapa")}?municipio=4123303"', html)
+        self.assertIn(f'href="{reverse("itaipu:mapa")}?municipio=4123303"', html)
+        self.assertNotIn("4.123.303", html)
+
+    def test_municipio_sem_obra_com_estes_filtros(self):
+        Municipio.objects.create(cod_ibge=4106902, nome="Curitiba", nome_normalizado="curitiba", lat=-25.47, lon=-49.27)
+        r = self.painel(4106902)
+        self.assertContains(r, "Nenhuma obra em Curitiba com estes filtros.")
+        self.assertContains(r, "Ver todos os municípios")
+        self.assertNotContains(r, "Ver só este município")
+
+    def test_codigo_inexistente_da_404(self):
+        self.assertEqual(self.painel(9999999).status_code, 404)
