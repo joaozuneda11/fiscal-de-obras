@@ -144,6 +144,8 @@
     font-size: var(--text-sm);
     line-height: 1.4;
   }
+  /* Legenda recolhida: um botão estreito, para a prévia caber ao lado. */
+  .fiscal-legenda:not(:has(details[open])) { width: auto; }
   /* Celular: a legenda fechada vira um botão estreito e o painel do município cabe ao lado. */
   @media (max-width: 40rem) {
     .fiscal-painel { width: calc(100vw - 11.5rem); padding: 0.625rem 0.75rem; }

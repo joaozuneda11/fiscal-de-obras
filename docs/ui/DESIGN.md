@@ -68,7 +68,7 @@ Hoje, a maioria das 21 linhas da matriz (01 §3) diverge sem motivo, no todo ou 
 | Canto | Conteúdo |
 |---|---|
 | Superior esquerdo | **prévia**: cartão com o município ou ponto sob o cursor, foco ou primeiro toque |
-| Superior direito | **legenda** recolhível (`<details>`), aberta a partir de 40rem e fechada no celular |
+| Superior direito | **legenda** recolhível (`<details>`); começa aberta só quando o **mapa** tem pelo menos 50rem de largura (prévia e legenda lado a lado com uma faixa livre, cobrindo no máximo um quarto do mapa), e recolhida no resto, inclusive em 1280 px, onde o mapa tem cerca de 550 px |
 | Inferior direito | grupo único: zoom +/−, **Enquadrar o Paraná** e tela cheia |
 | Inferior esquerdo | **escala** métrica e créditos **compactos e recolhidos** depois do primeiro `idle` |
 

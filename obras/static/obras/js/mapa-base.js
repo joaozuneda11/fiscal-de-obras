@@ -27,6 +27,12 @@ export const TOQUE = window.matchMedia("(hover: none)").matches;
 export const MOVIMENTO = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600;
 // Abaixo de 1280 px o painel fica embaixo do mapa, e a seleção abre como folha sobre ele (D6).
 const ESTREITO = window.matchMedia("(max-width: 79.98rem)");
+// Largura mínima do mapa, em rem, para a legenda começar aberta. Prévia e legenda têm 16,5rem cada;
+// com 50rem sobra entre elas uma faixa livre de cerca de 16rem e, abertas, cobrem no máximo um
+// quarto do mapa. Em 1280 px o mapa tem cerca de 34rem (550 px): abertas, as duas tomariam a
+// largura inteira da metade de cima, e a legenda começa recolhida; em 1920 px (70rem), aberta.
+const LARGURA_LEGENDA_ABERTA = 50;
+const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
 
 /* ---------- utilidades ---------- */
 
@@ -202,10 +208,11 @@ export async function criarMapa(moldura, { maxZoom = 14, creditos = "", rotuloEn
   if (previa) mapa.addControl(new Elemento(previa), "top-left");
   if (legenda) {
     mapa.addControl(new Elemento(legenda), "top-right");
-    // Aberta a partir de 40rem; no celular começa fechada para não tapar o mapa.
-    // Com o recorte vazio, fechada também: o aviso no centro é o que importa.
+    // Começa aberta só se o mapa (não a janela) couber a prévia e a legenda abertas lado a lado com
+    // uma faixa livre entre elas; senão começa recolhida. Com o recorte vazio, recolhida também:
+    // o aviso no centro é o que importa.
     const det = legenda.querySelector("details");
-    if (det) det.open = window.matchMedia("(min-width: 40rem)").matches && !moldura.hasAttribute("data-vazio");
+    if (det) det.open = el.clientWidth >= LARGURA_LEGENDA_ABERTA * rem() && !moldura.hasAttribute("data-vazio");
   }
   // Nos cantos de baixo, o controle adicionado depois fica por cima: zoom, Enquadrar, tela cheia.
   mapa.addControl(new maplibregl.FullscreenControl({ container: moldura }), "bottom-right");
