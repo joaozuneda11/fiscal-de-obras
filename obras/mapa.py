@@ -90,3 +90,14 @@ def montar(qs, municipio_ativo, url_com):
         "municipio_ativo_cod": municipio_ativo if nome_ativo else None,
     }
     return dados, _ranking(municipios, url_com, rotulos)
+
+
+def resumo(dados):
+    """Resumo do painel padrão: obras no mapa, municípios com obra e a barra por situação."""
+    total = sum(i["n"] for i in dados["legenda"])
+    no_mapa = len(dados["pontos"])
+    return {
+        "obras": no_mapa,
+        "municipios": len(dados["municipios"]),
+        "partes": [{"c": i["c"], "pct": round(100 * i["n"] / total, 2)} for i in dados["legenda"]] if total else [],
+    }

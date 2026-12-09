@@ -138,7 +138,35 @@ class TelasTest(TestCase):
         self.assertEqual((primeiro["nome"], primeiro["n"]), ("Umuarama", 3))
         # Na ordem de gravidade, para a barra empilhada da lateral.
         self.assertEqual([p["c"] for p in primeiro["partes"]], ["parada", "atrasada", "concluida"])
-        self.assertContains(r, 'data-municipio="4128104"')
+        self.assertContains(r, 'data-mapa-item="4128104"')
+
+    def test_mapa_usa_a_moldura_comum(self):
+        html = self.client.get(reverse("obras:mapa")).content.decode()
+        self.assertIn("data-mapa-moldura", html)
+        self.assertRegex(html, r'<div id="mapa-obras" data-mapa class="fiscal-mapa" data-malha="[^"]+municipios-pr\.geojson" role="region" aria-label="Mapa das obras filtradas\.')
+        self.assertIn("data-mapa-legenda", html)
+        self.assertIn("Obras por município (nº)", html)
+        self.assertEqual(html.count('id="mapa-anuncio"'), 1)
+        self.assertRegex(html, r'<p id="mapa-anuncio" class="sr-only" aria-live="polite">Mostrando 2 obras com estes filtros\.</p>')
+        # Botão de modo apresentação da moldura comum (D3), um só.
+        self.assertEqual(html.count("data-fiscal-apresentacao "), 1)
+        self.assertNotIn('id="mapa-lateral"', html)
+
+    def test_painel_padrao_tem_resumo_ranking_e_como_ler(self):
+        html = self.client.get(reverse("obras:mapa"), {"categoria": "todas"}).content.decode()
+        padrao = html[html.index("data-mapa-padrao"):html.index('id="painel-municipio"')]
+        self.assertIn("Paraná", padrao)
+        self.assertIn("Municípios com mais obras mostradas", padrao)
+        self.assertRegex(padrao, r'<li data-mapa-item="4128104">')
+        self.assertIn("Como ler", padrao)
+        self.assertIn("Como cada obra é classificada", padrao)
+
+    def test_htmx_troca_o_painel_padrao_e_o_rodape_por_oob(self):
+        r = self.client.get(reverse("obras:mapa"), {"categoria": "todas"}, headers={"HX-Request": "true"})
+        html = r.content.decode()
+        self.assertRegex(html, r'<div id="mapa-painel-padrao" class="[^"]*" hx-swap-oob="true">')
+        self.assertIn('data-mapa-item="4106902"', html)
+        self.assertRegex(html, r'<div id="mapa-rodape"[^>]*hx-swap-oob="true"')
 
     def test_municipio_ativo_manda_o_codigo(self):
         r = self.client.get(reverse("obras:mapa"), {"municipio": "4106902"})

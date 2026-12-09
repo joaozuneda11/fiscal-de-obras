@@ -9,20 +9,19 @@
 {% block page_title %}Onde há obras paradas ou atrasadas{% endblock %}
 {% block subtitle %}<p class="text-ink-600">Obras com recurso federal no estado, do cadastro oficial Obrasgov.br. Passe o mouse sobre um município para ver os números; clique para ver só ele.</p>{% endblock %}
 {% block actions %}
-<button type="button" data-fiscal-apresentacao aria-pressed="false" hidden class="hidden items-center gap-2 rounded-button px-3 py-2 text-sm font-medium text-ink-700 hover:bg-ink-100 focus-ring lg:inline-flex"><c-icone nome="presentation" class="size-4" /><span data-fiscal-apresentacao-rotulo>Modo apresentação</span></button>
+<c-mapa.apresentacao />
 {% include "obras/_botao_ver_lista.html" %}
 {% endblock %}
 {% block content %}
 {% include "obras/_filtros.html" with alvo="mapa-resultados" acao=request.path %}
 {% include "obras/_mapa_resultados.html" %}
-<div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-  <div class="space-y-3">
-    <div class="overflow-hidden rounded-box border border-box-border bg-white shadow-[var(--shadow-box)]">
-      <div id="mapa-obras" class="fiscal-mapa" data-malha="{% static 'obras/municipios-pr.geojson' %}" role="region" aria-label="Mapa das obras filtradas. A mesma informação está na lista de obras."></div>
-    </div>
-    {% include "obras/_mapa_rodape.html" %}
-  </div>
-  {% include "obras/_mapa_lateral.html" %}
-</div>
-<p id="mapa-anuncio" class="sr-only" aria-live="polite">{% include "obras/_mapa_anuncio.html" %}</p>
+<c-mapa.moldura id="mapa-obras" rotulo="Mapa das obras filtradas. A mesma informação está na lista de obras."
+                malha="{% static 'obras/municipios-pr.geojson' %}" url_lista="{{ url_lista }}"
+                anuncio="{{ anuncio }}" texto_vazio="Nenhuma obra com estes filtros." url_limpar="{{ filter_clear_url }}"
+                :vazio="vazio">
+  <c-slot name="legenda">{% include "obras/_legenda.html" %}</c-slot>
+  <c-slot name="painel_padrao">{% include "obras/_painel_padrao.html" %}</c-slot>
+  <c-slot name="painel_selecionado"></c-slot>
+  <c-slot name="rodape">{% include "obras/_mapa_rodape.html" %}</c-slot>
+</c-mapa.moldura>
 {% endblock %}

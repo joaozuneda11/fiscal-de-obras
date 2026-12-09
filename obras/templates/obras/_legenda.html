@@ -1,0 +1,16 @@
+{# Legenda do mapa de obras, na ordem do DESIGN §8: título com a medida (o JS troca para "R$ previstos"), situações (clique para ocultar), escala do coroplético e nota de local. O mapa-base.js a põe no canto superior direito. #}
+<c-mapa.legenda titulo="Obras por município (nº)">
+  <div>
+    <p class="fiscal-legenda__rotulo-grupo">Situação (clique para mostrar ou ocultar)</p>
+    <div data-situacoes></div>
+  </div>
+  <div>
+    <p class="fiscal-legenda__rotulo-grupo">Municípios coloridos por</p>
+    <div class="fiscal-segmentado" role="group" aria-label="Colorir municípios por">
+      <button type="button" data-metrica="n" aria-pressed="true">Nº de obras</button>
+      <button type="button" data-metrica="v" aria-pressed="false">Valor previsto</button>
+    </div>
+    <div class="fiscal-escala mt-2" data-escala></div>
+  </div>
+  <p class="fiscal-legenda__linha"><span class="fiscal-cor fiscal-cor--aprox mx-0.5" aria-hidden="true"></span>Local aproximado (centro do município)</p>
+</c-mapa.legenda>

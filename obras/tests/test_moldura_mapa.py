@@ -3,7 +3,8 @@
 import re
 
 from django.template import engines
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
 from django_cotton.compiler_regex import CottonCompiler
 
 
@@ -81,3 +82,35 @@ class BotaoApresentacaoTest(SimpleTestCase):
         h = renderizar("<c-mapa.apresentacao />")
         self.assertRegex(h, r'<button type="button" data-fiscal-apresentacao aria-pressed="false" hidden')
         self.assertIn("Modo apresentação", h)
+
+
+class MapasNaMolduraTest(TestCase):
+    """Os três mapas usam a mesma moldura: painel padrão, anúncio único e legenda dentro do mapa."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from datetime import date
+
+        from obras.models import Municipio
+        from obras.sync.servico import sincronizar
+
+        from .fixtures import ClienteFalso, geometria, projeto
+
+        Municipio.objects.create(cod_ibge=4128104, nome="Umuarama", nome_normalizado="umuarama", lat=-23.76, lon=-53.32)
+        sincronizar(cliente=ClienteFalso([projeto("A", situacao="Paralisada")], geometrias=[geometria("A")]), hoje=date(2026, 11, 28))
+
+    def test_tres_mapas_com_moldura_painel_padrao_e_um_anuncio(self):
+        for nome in ("obras:mapa", "apontamentos:mapa", "itaipu:mapa"):
+            html = self.client.get(reverse(nome)).content.decode()
+            with self.subTest(mapa=nome):
+                self.assertEqual(html.count("data-mapa-moldura"), 1)
+                self.assertIn("<section data-mapa-padrao", html)
+                self.assertIn("data-mapa-legenda", html)
+                self.assertEqual(html.count('id="mapa-anuncio"'), 1)
+                self.assertEqual(html.count("data-fiscal-apresentacao "), 1)
+
+    def test_painel_padrao_do_mapa_de_obras_tem_o_ranking(self):
+        html = self.client.get(reverse("obras:mapa")).content.decode()
+        padrao = html[html.index("<section data-mapa-padrao"):html.index('id="painel-municipio"')]
+        self.assertIn("Municípios com mais obras mostradas", padrao)
+        self.assertIn('<li data-mapa-item="4128104">', padrao)

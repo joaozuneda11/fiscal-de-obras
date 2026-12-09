@@ -2,6 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from urllib.parse import urlencode
 
+from django.contrib.humanize.templatetags.humanize import intcomma
 from django.core.paginator import Paginator
 from django.db.models import Avg, Count, F, Q, Sum
 from django.shortcuts import get_object_or_404, render
@@ -113,6 +114,8 @@ def mapa(request):
 
     dados_mapa, ranking = mapa_dados.montar(qs, form.valores().get("municipio"), lambda **t: _url_com(request, **t))
     parcial = _pede_parcial(request)
+    # #mapa-anuncio: uma frase curta a cada filtro (a região viva não recebe a tela inteira).
+    anuncio = f"Mostrando {intcomma(ind['total'])} obra{'' if ind['total'] == 1 else 's'} com estes filtros."
     contexto = {
         **_contexto_filtros(request, form, reverse("obras:mapa")),
         "ind": ind,
@@ -126,6 +129,9 @@ def mapa(request):
         "fora_do_mapa": qs.filter(lat=None).count(),
         "cobertura": _cobertura_gastos(qs),
         "ranking": ranking,
+        "resumo_mapa": mapa_dados.resumo(dados_mapa),
+        "anuncio": anuncio,
+        "vazio": not ind["total"],
         "sinc": _ultima_sincronizacao(),
         "parcial": parcial,
         "url_lista": reverse("obras:lista") + ("?" + request.GET.urlencode() if request.GET else ""),

@@ -1,11 +1,12 @@
-/* Mapa das obras (MapLibre GL). Só apresentação: os dados e as categorias vêm prontos do
-   servidor (bloco JSON #obras-dados, trocado pelo HTMX a cada filtro). Sem JS, a lista e os
-   indicadores continuam funcionando; sem internet, falta só o fundo (ruas e nomes). */
-import * as maplibregl from "../vendor/maplibre/maplibre-gl.mjs";
+/* Mapa das obras federais, sobre a base comum (mapa-base.js). Coroplético dos municípios (nº de
+   obras ou valor previsto) com as obras por cima: pontos por situação e grupos com o anel das
+   situações. Os dados vêm prontos do servidor (bloco JSON #obras-dados, trocado pelo htmx a cada
+   filtro). Sem JS, a lista e os indicadores continuam funcionando; sem internet, falta só o fundo. */
+import {
+  apresentacao, criarMapa, cor, escapar, interacao, LIMITES_PR, limitesMunicipais, maplibregl, marcaSob, MOVIMENTO,
+  numero, primeiraCamadaDeTexto, selecao,
+} from "./mapa-base.js";
 
-// Fundo vetorial gratuito e sem chave. Se não carregar, o mapa usa um fundo liso.
-const ESTILO_FUNDO = "https://tiles.openfreemap.org/styles/positron";
-const LIMITES_PR = [[-54.62, -26.72], [-48.02, -22.52]];
 const ORDEM = ["parada", "atrasada", "sem_inicio", "em_execucao", "cadastrada", "concluida", "cancelada", "outra"];
 const ROTULOS = {
   parada: ["parada", "paradas"], atrasada: ["atrasada", "atrasadas"], sem_inicio: ["sem início", "sem início"],
@@ -18,30 +19,16 @@ const SEM_OBRA = "#f8fafc";
 // Com menos faixas, os tons se espalham pela rampa em vez de ficar só nos escuros.
 const TONS = { 1: [2], 2: [1, 3], 3: [0, 2, 3], 4: [0, 1, 2, 3] };
 const tons = (k) => (TONS[k] || []).map((i) => FAIXAS[i]);
-// Sem mouse (celular, tablet): o primeiro toque mostra os números, o segundo filtra.
-const TOQUE = window.matchMedia("(hover: none)").matches;
-const MOVIMENTO = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600;
-const PT = {
-  "NavigationControl.ZoomIn": "Aproximar", "NavigationControl.ZoomOut": "Afastar",
-  "NavigationControl.ResetBearing": "Voltar ao norte", "FullscreenControl.Enter": "Tela cheia",
-  "FullscreenControl.Exit": "Sair da tela cheia", "AttributionControl.ToggleAttribution": "Créditos do mapa",
-  "Popup.Close": "Fechar", "Map.Title": "Mapa",
-  "CooperativeGesturesHandler.WindowsHelpText": "Use Ctrl + rolagem para aproximar o mapa",
-  "CooperativeGesturesHandler.MacHelpText": "Use ⌘ + rolagem para aproximar o mapa",
-  "CooperativeGesturesHandler.MobileHelpText": "Use dois dedos para mover o mapa",
-};
 
-let mapa, malha, dados, limitesMunicipio = {}, nomes = {};
+let mapa, malha, dados, moldura, cartao, controle, marcas, balao, legenda;
 let metrica = "n";             // colorir municípios por quantidade ("n") ou valor previsto ("v")
 const ocultas = new Set();     // situações escondidas pela legenda (só no mapa)
-let emFoco = null;             // município sob o mouse (no mapa ou no ranking)
-let painel, legenda, dica, balao;
 const marcadores = new Map();  // grupos desenhados como HTML (anel por situação)
 const resumos = {};
+const limitesMunicipio = {}, nomes = {};
 
 /* ---------- utilidades ---------- */
 
-const numero = (n) => Number(n).toLocaleString("pt-BR");
 const plural = (n, c) => ROTULOS[c][n === 1 ? 0 : 1];
 const maiuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -51,23 +38,6 @@ function reais(v) {
     if (Math.abs(v) >= limite) return "R$ " + (v / limite).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " " + sufixo;
   }
   return "R$ " + numero(Math.round(v));
-}
-
-function escapar(texto) {
-  const d = document.createElement("div");
-  d.textContent = texto;
-  return d.innerHTML;
-}
-
-// As cores do Tailwind 4 são oklch(); o MapLibre recebe rgb, então convertemos pelo canvas.
-const tinta = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-function cor(variavel) {
-  const valor = getComputedStyle(document.documentElement).getPropertyValue(variavel).trim() || "#94a3b8";
-  tinta.clearRect(0, 0, 1, 1);
-  tinta.fillStyle = valor;
-  tinta.fillRect(0, 0, 1, 1);
-  const [r, g, b] = tinta.getImageData(0, 0, 1, 1).data;
-  return `rgb(${r}, ${g}, ${b})`;
 }
 
 function lerDados() {
@@ -142,63 +112,28 @@ function limitesFaixas(valores) {
 
 /* ---------- camadas ---------- */
 
-function estiloOffline() {
-  return { version: 8, sources: {}, layers: [{ id: "fundo", type: "background", paint: { "background-color": "#eef1f4" } }] };
-}
-
-async function estiloFundo() {
-  const parar = new AbortController();
-  // O prazo vale até o corpo chegar: um servidor que manda o cabeçalho e trava não segura o mapa.
-  const prazo = setTimeout(() => parar.abort(), 6000);
-  try {
-    const r = await fetch(ESTILO_FUNDO, { signal: parar.signal });
-    if (!r.ok) throw new Error(r.status);
-    const estilo = await r.json();
-    // Sem escudos de rodovia, aeroportos e nomes de estados vizinhos: tiram atenção das obras.
-    estilo.layers = estilo.layers.filter((l) => !/shield|airport|label_state/.test(l.id));
-    return estilo;
-  } catch {
-    return estiloOffline();
-  } finally {
-    clearTimeout(prazo);
-  }
-}
-
-function primeiraCamadaDeTexto() {
-  return mapa.getStyle().layers.find((l) => l.type === "symbol")?.id;
-}
-
 function adicionarCamadas() {
-  const antes = primeiraCamadaDeTexto();  // municípios ficam por baixo dos nomes de cidades
+  const antes = primeiraCamadaDeTexto(mapa);  // municípios ficam por baixo dos nomes de cidades
   mapa.addSource("veu", {
     type: "geojson",
     data: { type: "Feature", geometry: { type: "Polygon", coordinates: [[[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]] } },
   });
   // Esmaece o entorno; o Paraná aparece por cima, com as faixas.
   mapa.addLayer({ id: "veu", type: "fill", source: "veu", paint: { "fill-color": "#f1f5f9", "fill-opacity": 0.6 } }, antes);
-  mapa.addSource("municipios", { type: "geojson", data: malha, promoteId: "cod_ibge" });
+  // Malha com o código IBGE como id da feição: feature-state do coroplético, do foco e da seleção.
+  limitesMunicipais(mapa, malha, { promoteId: "cod_ibge" });
   mapa.addLayer({
     id: "municipios", type: "fill", source: "municipios",
-    // De perto, as faixas clareiam para as ruas aparecerem; o município filtrado vira só um véu.
+    // De perto, as faixas clareiam para as ruas aparecerem.
     paint: {
       "fill-color": SEM_OBRA,
       "fill-opacity": ["interpolate", ["linear"], ["zoom"],
-        8, ["case", ["boolean", ["feature-state", "ativo"], false], 0.35, ["boolean", ["feature-state", "foco"], false], 0.95, 0.78],
-        12, ["case", ["boolean", ["feature-state", "ativo"], false], 0.15, ["boolean", ["feature-state", "foco"], false], 0.6, 0.4]],
+        8, ["case", ["boolean", ["feature-state", "foco"], false], 0.95, 0.78],
+        12, ["case", ["boolean", ["feature-state", "foco"], false], 0.6, 0.4]],
     },
-  }, antes);
-  mapa.addLayer({
-    id: "municipios-limite", type: "line", source: "municipios",
-    // Malha em cinza claro: onde ela acaba é a divisa do estado.
-    paint: { "line-color": "#cbd5e1", "line-width": ["interpolate", ["linear"], ["zoom"], 6, 0.5, 10, 1.2] },
-  }, antes);
-  mapa.addLayer({
-    id: "municipio-destaque", type: "line", source: "municipios",
-    paint: {
-      "line-color": cor("--color-ink-900"),
-      "line-width": ["case", ["boolean", ["feature-state", "ativo"], false], 2.5, ["boolean", ["feature-state", "foco"], false], 1.75, 0],
-    },
-  }, antes);
+  }, "municipios-linha");
+  // Foco (passar o mouse, teclado) e seleção com o anel duplo comum, por baixo dos nomes.
+  marcas = selecao(mapa, { fonte: "municipios", geometria: "poligono", antes });
 
   // Obras: grupos calculados pelo MapLibre, com a contagem de cada situação dentro do grupo.
   const propriedades = {};
@@ -230,28 +165,63 @@ function adicionarCamadas() {
   });
   mapa.addLayer({
     id: "obra-foco", type: "circle", source: "obras", filter: ["==", ["get", "id"], ""],
-    paint: { "circle-color": "rgba(0,0,0,0)", "circle-radius": raio(11, 9.5), "circle-stroke-color": cor("--color-ink-900"), "circle-stroke-width": 2 },
+    paint: { "circle-color": "rgba(0,0,0,0)", "circle-radius": raio(11, 9.5), "circle-stroke-color": cor("--color-mapa-foco"), "circle-stroke-width": 2 },
   });
 }
 
 function pintarMunicipios() {
   if (!mapa.getSource("municipios")) return;
-  mapa.removeFeatureState({ source: "municipios" });
   const valores = [];
+  // Sem removeFeatureState: o foco e a seleção moram no mesmo feature-state.
   for (const f of malha.features) {
     const cod = f.properties.cod_ibge;
     const m = doMunicipio(cod);
     const valor = metrica === "n" ? m.n : m.v;
     valores.push(valor);
-    mapa.setFeatureState({ source: "municipios", id: cod }, { valor, ativo: cod === dados.municipio_ativo_cod });
+    mapa.setFeatureState({ source: "municipios", id: cod }, { valor });
   }
   const limites = limitesFaixas(valores);
   const expressao = ["step", ["coalesce", ["feature-state", "valor"], 0], SEM_OBRA];
   const cores = tons(limites.length);
   limites.forEach((l, i) => expressao.push(l, cores[i]));
   mapa.setPaintProperty("municipios", "fill-color", limites.length ? expressao : SEM_OBRA);
-  legenda.desenharEscala(limites);
-  if (emFoco) focar(emFoco);
+  desenharEscala(limites);
+}
+
+/* ---------- prévia (canto superior esquerdo) ---------- */
+
+function barra(contagens, total) {
+  return `<span class="fiscal-barra" aria-hidden="true">${ORDEM.filter((c) => contagens[c])
+    .map((c) => `<span data-c="${c}" style="width:${((100 * contagens[c]) / total).toFixed(2)}%;background:var(--color-cat-${c})"></span>`).join("")}</span>`;
+}
+
+function listaContagens(contagens) {
+  return `<ul class="fiscal-contagens">${ORDEM.filter((c) => contagens[c]).map((c) =>
+    `<li><span class="fiscal-cor fiscal-cor--${c}" aria-hidden="true"></span><span>${escapar(maiuscula(plural(contagens[c], c)))}</span><span class="tabular-nums font-medium text-ink-900">${numero(contagens[c])}</span></li>`).join("")}</ul>`;
+}
+
+function frase(contagens) {
+  return ORDEM.filter((c) => contagens[c]).map((c) => numero(contagens[c]) + " " + plural(contagens[c], c)).join(", ");
+}
+
+// O município sob o cursor, o foco do teclado ou o 1º toque.
+function previa(id, como) {
+  const m = doMunicipio(id);
+  const nome = nomes[id];
+  if (!nome) return null;
+  const acao = como === "toque" ? `<button type="button" data-mapa-acao class="fiscal-previa__acao focus-ring">Ver só este município</button>`
+    : como === "teclado" ? '<p class="mt-1.5 text-xs text-ink-500">Enter mostra só este município.</p>'
+    : '<p class="mt-1.5 text-xs text-ink-500">Clique para ver só este município.</p>';
+  return `<p class="fiscal-painel__titulo">${escapar(nome)}</p>
+    ${m.n ? `<p class="mt-0.5 text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">${numero(m.n)}</span> ${m.n === 1 ? "obra mostrada" : "obras mostradas"}, <span class="tabular-nums">${reais(m.v)}</span> previstos</p>
+      <div class="mt-2">${barra(m.c, m.n)}</div><div class="mt-2">${listaContagens(m.c)}</div>${acao}`
+      : '<p class="mt-0.5 text-ink-600">Nenhuma obra com estes filtros.</p>'}`;
+}
+
+// Prévia de uma marca que não é município (obra solta ou grupo).
+function previaLivre(html) {
+  cartao.innerHTML = html;
+  cartao.hidden = false;
 }
 
 /* ---------- grupos (HTML) ---------- */
@@ -268,8 +238,11 @@ function anel(props, total) {
   return `conic-gradient(${partes.join(", ")})`;
 }
 
-function frase(contagens) {
-  return ORDEM.filter((c) => contagens[c]).map((c) => numero(contagens[c]) + " " + plural(contagens[c], c)).join(", ");
+function previaGrupo(p) {
+  const n = p.point_count;
+  return `<p class="fiscal-painel__titulo">${numero(n)} obras próximas</p>
+    <div class="mt-2">${barra(p, n)}</div><div class="mt-2">${listaContagens(p)}</div>
+    <p class="mt-2 text-xs text-ink-500">Clique no grupo para aproximar.</p>`;
 }
 
 function criarGrupo(f) {
@@ -286,8 +259,12 @@ function criarGrupo(f) {
     const zoom = await mapa.getSource("obras").getClusterExpansionZoom(p.cluster_id);
     mapa.easeTo({ center: f.geometry.coordinates, zoom: Math.min(zoom, 17), duration: MOVIMENTO });
   });
-  el.addEventListener("mouseenter", () => painel.mostrarGrupo(p));
-  el.addEventListener("mouseleave", () => painel.mostrarPadrao());
+  const mostrar = () => previaLivre(previaGrupo(p));
+  const esconder = () => controle.mostrar(null);
+  el.addEventListener("mouseenter", mostrar);
+  el.addEventListener("mouseleave", esconder);
+  el.addEventListener("focus", mostrar);
+  el.addEventListener("blur", esconder);
   return new maplibregl.Marker({ element: el }).setLngLat(f.geometry.coordinates);
 }
 
@@ -311,161 +288,60 @@ function limparGrupos() {
   marcadores.clear();
 }
 
-/* ---------- painel do município (canto superior esquerdo) ---------- */
+/* ---------- legenda (canto superior direito, do template) ---------- */
 
-function barra(contagens, total) {
-  return `<span class="fiscal-barra" aria-hidden="true">${ORDEM.filter((c) => contagens[c])
-    .map((c) => `<span data-c="${c}" style="width:${((100 * contagens[c]) / total).toFixed(2)}%;background:var(--color-cat-${c})"></span>`).join("")}</span>`;
+function desenharSituacoes() {
+  const itens = dados.legenda || [];
+  legenda.querySelector("[data-situacoes]").innerHTML = itens.length ? itens.map((i) => {
+    const visivel = !ocultas.has(i.c);
+    return `<button type="button" class="fiscal-legenda__item focus-ring" data-situacao="${escapar(i.c)}" aria-pressed="${visivel}">
+      <span class="fiscal-cor ${visivel ? "fiscal-cor--" + escapar(i.c) : "fiscal-cor--oculta"}" aria-hidden="true"></span>
+      <span class="fiscal-legenda__rotulo">${escapar(i.rotulo)}</span><span class="tabular-nums font-medium">${numero(i.n)}</span></button>`;
+  }).join("") : '<p class="text-ink-600">Nenhuma obra com estes filtros.</p>';
 }
 
-function listaContagens(contagens) {
-  return `<ul class="fiscal-contagens">${ORDEM.filter((c) => contagens[c]).map((c) =>
-    `<li><span class="fiscal-cor fiscal-cor--${c}" aria-hidden="true"></span><span>${escapar(maiuscula(plural(contagens[c], c)))}</span><span class="tabular-nums font-medium text-ink-900">${numero(contagens[c])}</span></li>`).join("")}</ul>`;
+function desenharEscala(limites) {
+  const cores = tons(limites.length);
+  // Quantidade: faixas fechadas ("3–5"). Valor: só o piso de cada faixa ("300 mil"), que cabe.
+  const faixas = [`<span style="--fiscal-faixa:${SEM_OBRA}">0</span>`].concat(limites.map((l, i) => {
+    const proximo = limites[i + 1];
+    let texto;
+    if (metrica === "v") texto = reais(l).replace("R$ ", "") + (proximo === undefined ? "+" : "");
+    else if (proximo === undefined) texto = numero(l) + "+";
+    else texto = proximo - l === 1 ? numero(l) : numero(l) + "–" + numero(proximo - 1);
+    return `<span style="--fiscal-faixa:${cores[i]}">${texto}</span>`;
+  }));
+  legenda.querySelector("[data-escala]").innerHTML = faixas.join("");
 }
 
-class Painel {
-  onAdd() {
-    this.el = document.createElement("div");
-    this.el.className = "maplibregl-ctrl fiscal-painel";
-    this.el.addEventListener("click", (e) => {
-      if (e.target.closest("[data-voltar]")) trocarMunicipio("");
-      const filtrar = e.target.closest("[data-filtrar]");
-      if (filtrar) trocarMunicipio(filtrar.dataset.filtrar);
-    });
-    return this.el;
-  }
-  onRemove() { this.el.remove(); }
-
-  mostrarPadrao() {
-    if (dados.municipio_ativo_cod) return this.mostrarMunicipio(dados.municipio_ativo_cod);
-    const visiveis = dados.pontos.filter((p) => !ocultas.has(p.c)).length;
-    const comObra = Object.keys(dados.municipios).filter((cod) => doMunicipio(cod).n).length;
-    const total = {};
-    dados.pontos.forEach((p) => { if (!ocultas.has(p.c)) total[p.c] = (total[p.c] || 0) + 1; });
-    this.el.innerHTML = `<p class="fiscal-painel__titulo">Paraná</p>
-      <p class="mt-0.5 text-ink-600">${numero(visiveis)} ${visiveis === 1 ? "obra" : "obras"} no mapa, em ${numero(comObra)} ${comObra === 1 ? "município" : "municípios"}</p>
-      ${visiveis ? `<div class="mt-2">${barra(total, visiveis)}</div>` : ""}
-      <p class="mt-2 text-xs text-ink-500">${TOQUE ? "Toque" : "Passe o mouse"} num município para ver os números dele.</p>`;
-  }
-
-  mostrarMunicipio(cod) {
-    const m = doMunicipio(cod);
-    const ativo = cod === dados.municipio_ativo_cod;
-    const nome = nomes[cod] || "Município";
-    this.el.innerHTML = `<div class="flex items-start justify-between gap-2"><p class="fiscal-painel__titulo">${escapar(nome)}</p>${ativo ? '<span class="shrink-0 rounded-full bg-ink-900 px-2 py-0.5 text-xs font-medium text-white">Filtrado</span>' : ""}</div>
-      ${m.n ? `<p class="mt-0.5 text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">${numero(m.n)}</span> ${m.n === 1 ? "obra mostrada" : "obras mostradas"}, <span class="tabular-nums">${reais(m.v)}</span> previstos</p>
-        <div class="mt-2">${barra(m.c, m.n)}</div><div class="mt-2">${listaContagens(m.c)}</div>`
-        : '<p class="mt-0.5 text-ink-600">Nenhuma obra com estes filtros.</p>'}
-      ${ativo ? '<button type="button" data-voltar class="mt-3 w-full rounded-button border border-ink-300 bg-white px-3 py-1.5 text-sm font-medium text-ink-800 hover:bg-ink-50 focus-ring">Voltar ao Paraná</button>'
-        : !m.n ? ""
-        : TOQUE ? `<button type="button" data-filtrar="${cod}" class="mt-3 w-full rounded-button bg-ink-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-ink-800 focus-ring">Ver só este município</button>`
-        : '<p class="mt-2 text-xs text-ink-500">Clique para ver só este município.</p>'}`;
-  }
-
-  mostrarGrupo(p) {
-    const n = p.point_count;
-    this.el.innerHTML = `<p class="fiscal-painel__titulo">${numero(n)} obras próximas</p>
-      <div class="mt-2">${barra(p, n)}</div><div class="mt-2">${listaContagens(p)}</div>
-      <p class="mt-2 text-xs text-ink-500">Clique no grupo para aproximar.</p>`;
-  }
-}
-
-/* ---------- legenda (canto inferior direito) ---------- */
-
-const SETA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4 text-ink-500" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-
-class Legenda {
-  onAdd() {
-    this.el = document.createElement("div");
-    this.el.className = "maplibregl-ctrl fiscal-painel fiscal-legenda";
-    const aberta = window.matchMedia("(min-width: 40rem)").matches;
-    this.el.innerHTML = `<details${aberta ? " open" : ""}><summary>Legenda ${SETA}</summary>
-      <div class="mt-2 space-y-3">
-        <div><p class="mb-1 text-xs text-ink-500">Situação (clique para mostrar ou ocultar)</p><div data-situacoes></div>
-          <p class="mt-1 flex items-center gap-2.5 text-ink-700"><span class="fiscal-cor fiscal-cor--aprox mx-0.5" aria-hidden="true"></span>Local aproximado (centro do município)</p></div>
-        <div><p class="mb-1.5 text-xs text-ink-500">Municípios coloridos por</p>
-          <div class="fiscal-segmentado" role="group" aria-label="Colorir municípios por">
-            <button type="button" data-metrica="n" aria-pressed="true">Nº de obras</button>
-            <button type="button" data-metrica="v" aria-pressed="false">Valor previsto</button>
-          </div>
-          <div class="fiscal-escala mt-2" data-escala></div></div>
-      </div></details>`;
-    this.el.addEventListener("click", (e) => {
-      const item = e.target.closest("[data-situacao]");
-      if (item) {
-        const c = item.dataset.situacao;
-        ocultas.has(c) ? ocultas.delete(c) : ocultas.add(c);
-        redesenhar();
-        this.el.querySelector(`[data-situacao="${c}"]`)?.focus();
-        return;
-      }
-      const botao = e.target.closest("[data-metrica]");
-      if (botao && botao.dataset.metrica !== metrica) {
-        metrica = botao.dataset.metrica;
-        this.el.querySelectorAll("[data-metrica]").forEach((b) => b.setAttribute("aria-pressed", String(b === botao)));
-        pintarMunicipios();
-      }
-    });
-    return this.el;
-  }
-  onRemove() { this.el.remove(); }
-
-  desenharSituacoes(itens) {
-    this.el.querySelector("[data-situacoes]").innerHTML = itens.length ? itens.map((i) => {
-      const visivel = !ocultas.has(i.c);
-      return `<button type="button" class="fiscal-legenda__item focus-ring" data-situacao="${escapar(i.c)}" aria-pressed="${visivel}">
-        <span class="fiscal-cor ${visivel ? "fiscal-cor--" + escapar(i.c) : "fiscal-cor--oculta"}" aria-hidden="true"></span>
-        <span class="fiscal-legenda__rotulo">${escapar(i.rotulo)}</span><span class="tabular-nums font-medium">${numero(i.n)}</span></button>`;
-    }).join("") : '<p class="text-ink-600">Nenhuma obra com estes filtros.</p>';
-  }
-
-  desenharEscala(limites) {
-    const cores = tons(limites.length);
-    // Quantidade: faixas fechadas ("3–5"). Valor: só o piso de cada faixa ("300 mil"), que cabe.
-    const faixas = [`<span style="--fiscal-faixa:${SEM_OBRA}">0</span>`].concat(limites.map((l, i) => {
-      const proximo = limites[i + 1];
-      let texto;
-      if (metrica === "v") texto = reais(l).replace("R$ ", "") + (proximo === undefined ? "+" : "");
-      else if (proximo === undefined) texto = numero(l) + "+";
-      else texto = proximo - l === 1 ? numero(l) : numero(l) + "–" + numero(proximo - 1);
-      return `<span style="--fiscal-faixa:${cores[i]}">${texto}</span>`;
-    }));
-    this.el.querySelector("[data-escala]").innerHTML = faixas.join("");
-  }
-}
-
-/* ---------- botão "enquadrar" (junto do zoom) ---------- */
-
-class Enquadrar {
-  onAdd() {
-    this.el = document.createElement("div");
-    this.el.className = "maplibregl-ctrl maplibregl-ctrl-group";
-    this.el.innerHTML = '<button type="button" class="fiscal-enquadrar" title="Enquadrar as obras mostradas" aria-label="Enquadrar as obras mostradas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg></button>';
-    this.el.querySelector("button").addEventListener("click", () => enquadrar(MOVIMENTO));
-    return this.el;
-  }
-  onRemove() { this.el.remove(); }
-}
-
-/* ---------- interação ---------- */
-
-function focar(cod) {
-  if (emFoco && emFoco !== cod) mapa.setFeatureState({ source: "municipios", id: emFoco }, { foco: false });
-  emFoco = cod;
-  if (cod) {
-    mapa.setFeatureState({ source: "municipios", id: cod }, { foco: true });
-    painel.mostrarMunicipio(cod);
-  } else painel.mostrarPadrao();
-  document.querySelectorAll("#mapa-lateral [data-municipio]").forEach((li) => {
-    li.querySelector("a")?.classList.toggle("bg-ink-50", li.dataset.municipio === String(cod));
+function ligarLegenda() {
+  legenda.addEventListener("click", (e) => {
+    const item = e.target.closest("[data-situacao]");
+    if (item) {
+      const c = item.dataset.situacao;
+      ocultas.has(c) ? ocultas.delete(c) : ocultas.add(c);
+      redesenhar();
+      legenda.querySelector(`[data-situacao="${c}"]`)?.focus();
+      return;
+    }
+    const botao = e.target.closest("[data-metrica]");
+    if (botao && botao.dataset.metrica !== metrica) {
+      metrica = botao.dataset.metrica;
+      legenda.querySelectorAll("[data-metrica]").forEach((b) => b.setAttribute("aria-pressed", String(b === botao)));
+      const titulo = legenda.querySelector(".fiscal-legenda__titulo");
+      if (titulo) titulo.textContent = metrica === "v" ? "Obras por município (R$ previstos)" : "Obras por município (nº)";
+      pintarMunicipios();
+    }
   });
 }
+
+/* ---------- obras soltas: prévia e balão ---------- */
 
 function trocarMunicipio(codigo) {
   const campo = document.querySelector("#filtros-obras [name=municipio]");
   if (!campo) return;
   campo.value = String(codigo);
-  campo.dispatchEvent(new Event("change", { bubbles: true }));  // o HTMX filtra no "change" e a caixa do filtro se atualiza
+  campo.dispatchEvent(new Event("change", { bubbles: true }));  // o htmx filtra no "change" e a caixa do filtro se atualiza
 }
 
 // Cada abertura do balão ganha um número; resposta de uma abertura anterior (outra obra, ou
@@ -482,77 +358,25 @@ function carregarResumo(id) {
     .catch(() => { if (atual()) balao.setHTML('<p class="text-ink-600">Não foi possível carregar o resumo. Clique na obra de novo.</p>'); });
 }
 
-function ligarEventos() {
-  dica = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 12, className: "fiscal-dica", maxWidth: "16rem" });
-  // Sem closeOnClick: o MapLibre fecharia o balão recém-aberto ao clicar de uma obra em outra
-  // (o fechamento da obra anterior roda no mesmo clique). O clique fora de obra fecha abaixo.
-  balao = new maplibregl.Popup({ offset: 12, maxWidth: "20rem", focusAfterOpen: true, closeOnClick: false });
-  balao.on("close", () => { aberturaBalao++; });
-
-  mapa.on("mousemove", (e) => {
-    // No toque o navegador simula um mousemove antes do clique; aqui só o clique conta.
-    if (TOQUE) return;
-    // Sobre um grupo (HTML), quem fala é o grupo: o evento também chega ao mapa por baixo.
-    if (e.originalEvent.target.closest?.(".fiscal-grupo")) return;
-    const obra = mapa.queryRenderedFeatures(e.point, { layers: ["obras"] })[0];
-    if (obra) {
-      const p = obra.properties;
-      mapa.getCanvas().style.cursor = "pointer";
-      mapa.setFilter("obra-foco", ["==", ["get", "id"], p.id]);
-      const rotulo = (dados.legenda.find((i) => i.c === p.c) || {}).rotulo || p.c;
-      dica.setLngLat(obra.geometry.coordinates)
-        .setHTML(`<span class="font-medium text-ink-900">${escapar(rotulo)}</span>${p.a ? " · local aproximado" : ""}<br><span class="text-ink-500">Clique para ver o resumo</span>`)
-        .addTo(mapa);
-      return;
-    }
-    dica.remove();
-    mapa.setFilter("obra-foco", ["==", ["get", "id"], ""]);
-    const municipio = mapa.queryRenderedFeatures(e.point, { layers: ["municipios"] })[0];
-    // Só município com obra visível é clicável: filtrar um vazio não leva a nada.
-    mapa.getCanvas().style.cursor = municipio && doMunicipio(municipio.properties.cod_ibge).n ? "pointer" : "";
-    const cod = municipio ? municipio.properties.cod_ibge : null;
-    if (cod !== emFoco) focar(cod);
-  });
-  mapa.getCanvas().addEventListener("mouseleave", () => {
-    if (TOQUE) return;
-    dica.remove();
-    mapa.setFilter("obra-foco", ["==", ["get", "id"], ""]);
-    focar(null);
-  });
-
-  mapa.on("click", (e) => {
-    const obra = mapa.queryRenderedFeatures(e.point, { layers: ["obras"] })[0];
-    if (obra) {
-      dica.remove();
-      balao.setLngLat(obra.geometry.coordinates).setHTML('<p class="text-ink-500">Carregando…</p>').addTo(mapa);
-      carregarResumo(obra.properties.id);
-      return;
-    }
-    balao.remove();
-    const municipio = mapa.queryRenderedFeatures(e.point, { layers: ["municipios"] })[0];
-    const cod = municipio && municipio.properties.cod_ibge;
-    if (TOQUE && cod !== emFoco) return focar(cod);  // 1º toque: só mostra os números
-    if (cod && cod !== dados.municipio_ativo_cod && doMunicipio(cod).n) trocarMunicipio(cod);
-  });
-
-  mapa.on("render", atualizarGrupos);
-
-  // Ranking da lateral: passar o mouse (ou o foco do teclado) acha o município no mapa.
-  const lateral = (e) => e.target.closest && e.target.closest("#mapa-lateral [data-municipio]");
-  const entrar = (e) => { const li = lateral(e); if (li) focar(Number(li.dataset.municipio)); };
-  const sair = (e) => { if (lateral(e) && !(e.relatedTarget && lateral({ target: e.relatedTarget }))) focar(null); };
-  document.addEventListener("mouseover", entrar);
-  document.addEventListener("focusin", entrar);
-  document.addEventListener("mouseout", sair);
-  document.addEventListener("focusout", sair);
-
-  // Tela cheia e modo apresentação: a rolagem aproxima direto (na página, pede Ctrl/⌘).
-  document.addEventListener("fullscreenchange", ajustarGestos);
-}
-
-function ajustarGestos() {
-  const livre = document.fullscreenElement || document.documentElement.classList.contains("fiscal-apresentacao");
-  livre ? mapa.cooperativeGestures.disable() : mapa.cooperativeGestures.enable();
+// Pontos e grupos ficam por cima dos municípios: aqui eles respondem, e a interação do município
+// (base) fica de fora. Passar o mouse numa obra mostra a prévia dela; o clique abre o balão.
+function interceptar(e, tipo) {
+  if (tipo === "mover" && e.originalEvent.target.closest?.(".fiscal-grupo")) return true;
+  const obra = marcaSob(mapa, e.point, ["obras"]);
+  if (tipo === "clique") {
+    if (!obra) { balao.remove(); return false; }
+    balao.setLngLat(obra.geometry.coordinates).setHTML('<p class="text-ink-500">Carregando…</p>').addTo(mapa);
+    carregarResumo(obra.properties.id);
+    return true;
+  }
+  if (!obra) { mapa.setFilter("obra-foco", ["==", ["get", "id"], ""]); return false; }
+  const p = obra.properties;
+  mapa.getCanvas().style.cursor = "pointer";
+  mapa.setFilter("obra-foco", ["==", ["get", "id"], p.id]);
+  const rotulo = (dados.legenda.find((i) => i.c === p.c) || {}).rotulo || p.c;
+  previaLivre(`<p class="fiscal-painel__titulo">${escapar(rotulo)}</p>${p.a ? '<p class="mt-0.5 text-ink-600">Local aproximado (centro do município)</p>' : ""}
+    <p class="mt-1.5 text-xs text-ink-500">Clique para ver o resumo da obra.</p>`);
+  return true;
 }
 
 /* ---------- ciclo ---------- */
@@ -570,13 +394,13 @@ function enquadrar(duracao) {
   mapa.fitBounds(b, opcoes);
 }
 
-// Redesenha pontos, faixas e painéis com os dados e as situações visíveis de agora.
+// Redesenha pontos, faixas e legenda com os dados e as situações visíveis de agora.
 function redesenhar() {
   limparGrupos();
   mapa.getSource("obras").setData(pontosGeoJSON());
-  legenda.desenharSituacoes(dados.legenda || []);
+  desenharSituacoes();
   pintarMunicipios();
-  if (!emFoco) painel.mostrarPadrao();
+  marcas.marcar(dados.municipio_ativo_cod);
 }
 
 function aoFiltrar() {
@@ -593,73 +417,38 @@ function aoFiltrar() {
 }
 
 async function iniciar() {
-  modoApresentacao();
-  const el = document.getElementById("mapa-obras");
+  moldura = document.querySelector("[data-mapa-moldura]");
   dados = lerDados();
-  if (!el || !dados || mapa) return;
-  const [estilo, geo] = await Promise.all([estiloFundo(), fetch(el.dataset.malha).then((r) => r.json())]);
-  malha = geo;
+  if (!moldura || !dados || mapa) return;
+  apresentacao();
+  cartao = moldura.querySelector("[data-mapa-previa]");
+  legenda = moldura.querySelector("[data-mapa-legenda]");
+  const criado = await criarMapa(moldura, { maxZoom: 18, creditos: "Dados: Obrasgov.br · Malha municipal: IBGE" });
+  if (!criado) return;
+  ({ mapa, malha } = criado);
   for (const f of malha.features) {
     limitesMunicipio[f.properties.cod_ibge] = caixa(f.geometry.coordinates);
     nomes[f.properties.cod_ibge] = f.properties.nome;
   }
-  mapa = new maplibregl.Map({
-    container: el, style: estilo, bounds: LIMITES_PR, fitBoundsOptions: { padding: 24 },
-    maxBounds: [[-62, -33], [-40, -16]], minZoom: 4.5, maxZoom: 18,
-    dragRotate: false, pitchWithRotate: false, touchPitch: false, cooperativeGestures: true,
-    attributionControl: false, locale: PT,
+  adicionarCamadas();
+  // Sem closeOnClick: o MapLibre fecharia o balão recém-aberto ao clicar de uma obra em outra
+  // (o fechamento da obra anterior roda no mesmo clique). O clique fora de obra fecha em interceptar.
+  balao = new maplibregl.Popup({ offset: 12, maxWidth: "20rem", focusAfterOpen: true, closeOnClick: false });
+  balao.on("close", () => { aberturaBalao++; });
+  controle = interacao(mapa, {
+    moldura, camadas: ["municipios"], previa, marcas, interceptar,
+    selecionar: (id) => { if (id !== dados.municipio_ativo_cod && doMunicipio(id).n) trocarMunicipio(id); },
+    limpar: () => trocarMunicipio(""),
+    selecionado: () => dados.municipio_ativo_cod,
   });
-  mapa.touchZoomRotate.disableRotation();
-  mapa.keyboard.disableRotation();
-  painel = new Painel();
-  legenda = new Legenda();
-  // Painel e legenda nos cantos de cima, que no enquadramento do PR caem sobre MS e SP.
-  mapa.addControl(painel, "top-left");
-  mapa.addControl(legenda, "top-right");
-  mapa.addControl(new maplibregl.FullscreenControl(), "bottom-right");
-  mapa.addControl(new Enquadrar(), "bottom-right");
-  mapa.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right");
-  mapa.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
-  mapa.addControl(new maplibregl.AttributionControl({ compact: true, customAttribution: "Malha municipal: IBGE" }), "bottom-left");
-  // Créditos começam recolhidos no botão "i": abertos, cobrem a parte de baixo do mapa no celular.
-  mapa.once("idle", () => mapa.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
-  // "style.load" e não "load": os dados entram assim que o estilo existe, sem esperar os
-  // tiles do fundo (que podem demorar ou nem vir, sem internet).
-  // Estilo de fora que o MapLibre recusa não dispara "style.load": sem isto, o mapa ficaria sem
-  // municípios e obras. O erro antes do "style.load" troca pelo fundo liso (só uma vez).
-  const estiloRecusado = () => { mapa.off("error", estiloRecusado); mapa.setStyle(estiloOffline(), { diff: false }); };
-  mapa.on("error", estiloRecusado);
-  mapa.once("style.load", () => {
-    mapa.off("error", estiloRecusado);
-    adicionarCamadas();
-    ligarEventos();
-    redesenhar();
-    enquadrar(0);
-    ajustarGestos();
-  });
-  // Mapa que nasceu sem tamanho (painel oculto) enquadra quando ganhar tamanho.
-  let semTamanho = !el.clientWidth || !el.clientHeight;
-  new ResizeObserver(() => {
-    mapa.resize();
-    if (semTamanho && el.clientWidth && el.clientHeight && mapa.getSource("obras")) { semTamanho = false; enquadrar(0); }
-  }).observe(el);
-}
-
-function modoApresentacao() {
-  const botao = document.querySelector("[data-fiscal-apresentacao]");
-  if (!botao) return;
-  botao.hidden = false;
-  botao.addEventListener("click", () => {
-    const ativo = document.documentElement.classList.toggle("fiscal-apresentacao");
-    botao.setAttribute("aria-pressed", String(ativo));
-    const rotulo = botao.querySelector("[data-fiscal-apresentacao-rotulo]");
-    if (rotulo) rotulo.textContent = ativo ? "Sair da apresentação" : "Modo apresentação";
-    if (mapa) ajustarGestos();
-  });
+  mapa.on("render", atualizarGrupos);
+  ligarLegenda();
+  redesenhar();
+  enquadrar(0);
+  criado.estado.pronto();
 }
 
 document.addEventListener("htmx:afterSettle", (e) => {
   if (e.target && e.target.id === "mapa-resultados") aoFiltrar();
 });
-if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", iniciar);
-else iniciar();
+iniciar();

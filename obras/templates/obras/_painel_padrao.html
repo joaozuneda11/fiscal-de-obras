@@ -1,0 +1,30 @@
+{% load humanize %}
+{# Estado padrão do painel do mapa (DESIGN §4, D5a): o recorte, os municípios com mais obras (contados pela sede) e "Como ler". Nas respostas htmx vai com oob=True. #}
+<div id="mapa-painel-padrao" class="space-y-5"{% if oob %} hx-swap-oob="true"{% endif %}>
+  <div>
+    <p class="fiscal-painel__titulo">Paraná</p>
+    <p class="mt-0.5 text-sm text-ink-600"><span class="font-semibold text-ink-900 tabular-nums">{{ resumo_mapa.obras|intcomma }}</span> obra{{ resumo_mapa.obras|pluralize }} no mapa, em <span class="tabular-nums">{{ resumo_mapa.municipios|intcomma }}</span> município{{ resumo_mapa.municipios|pluralize }}</p>
+    {% if resumo_mapa.partes %}<span class="fiscal-barra mt-2" aria-hidden="true">{% for p in resumo_mapa.partes %}<span data-c="{{ p.c }}" style="width: {{ p.pct|stringformat:'s' }}%; background: var(--color-cat-{{ p.c }})"></span>{% endfor %}</span>{% endif %}
+  </div>
+  {% if ranking %}
+  <div>
+    <h2 class="mb-2 text-sm font-semibold text-ink-900">Municípios com mais obras mostradas</h2>
+    <ol class="space-y-0.5">{% for m in ranking %}<li data-mapa-item="{{ m.cod|stringformat:"s" }}">
+      <a href="{{ m.url }}" class="fiscal-ranking__linha focus-ring">
+        <span class="flex items-baseline justify-between gap-2 text-sm"><span class="truncate text-ink-800">{{ m.nome }}</span><span class="font-medium text-ink-900 tabular-nums">{{ m.n|intcomma }}</span></span>
+        <span class="fiscal-ranking__barra" aria-hidden="true">{% for p in m.partes %}<span class="fiscal-ranking__parte" data-c="{{ p.c }}" style="width: {{ p.pct|stringformat:'s' }}%; background: var(--color-cat-{{ p.c }})"></span>{% endfor %}</span>
+        <span class="sr-only"> ({% for p in m.partes %}{{ p.rotulo }}: {{ p.n|intcomma }}{% if not forloop.last %}, {% endif %}{% endfor %})</span>
+      </a>
+    </li>{% endfor %}</ol>
+    <p class="mt-2 text-xs text-ink-500">Passe o mouse para achar o município no mapa; clique para ver só ele.</p>
+  </div>
+  {% endif %}
+  <details class="group border-t border-ink-200 pt-3">
+    <summary class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control text-sm font-semibold text-ink-900 focus-ring [&::-webkit-details-marker]:hidden">Como ler<c-icone nome="chevron-down" class="size-4 text-ink-500 transition group-open:rotate-180" /></summary>
+    <div class="mt-3 space-y-3">
+      <h3 class="text-sm font-semibold text-ink-900">Como cada obra é classificada</h3>
+      {% include "obras/_explicacao_categorias.html" %}
+      <a href="{% url 'obras:sobre' %}" class="inline-block text-sm font-medium text-ink-700 underline-offset-2 hover:underline">Sobre os dados</a>
+    </div>
+  </details>
+</div>
