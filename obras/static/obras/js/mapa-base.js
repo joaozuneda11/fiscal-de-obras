@@ -240,10 +240,14 @@ export async function criarMapa(moldura, { maxZoom = 14, creditos = "", rotuloEn
 
 /* ---------- seleção e foco (anel duplo, DESIGN §3) ---------- */
 
-// Camadas próprias por cima dos círculos: foco (passar o mouse ou o teclado) com anel leve, e
+// Camadas próprias por cima das marcas: foco (passar o mouse ou o teclado) com anel leve, e
 // seleção com anel duplo, branco por dentro e --color-mapa-selecao por fora. Os anéis ficam
-// sempre desenhados e só aparecem pelo feature-state, sem refazer filtro.
-export function selecao(mapa, { fonte, raio }) {
+// sempre desenhados e só aparecem pelo feature-state, sem refazer filtro. A fonte precisa de id
+// numérico em cada feição (id da feição ou promoteId).
+// Círculos (apontamentos, Itaipu): raio(extra) devolve a expressão do raio da marca mais extra px.
+// Polígonos (municípios do mapa de obras): geometria "poligono" desenha o contorno, com a linha
+// escura larga por baixo e a branca estreita por cima; antes = camada sob a qual entram (rótulos).
+export function selecao(mapa, { fonte, raio, geometria = "circulo", antes } = {}) {
   const ligado = (estado) => ["case", ["boolean", ["feature-state", estado], false], 1, 0];
   const anel = (id, extra, largura, corAnel, estado) => mapa.addLayer({
     id: `${fonte}-${id}`, type: "circle", source: fonte,
@@ -251,10 +255,21 @@ export function selecao(mapa, { fonte, raio }) {
       "circle-radius": raio(extra), "circle-color": "rgba(0, 0, 0, 0)",
       "circle-stroke-width": largura, "circle-stroke-color": corAnel, "circle-stroke-opacity": ligado(estado),
     },
-  });
-  anel("foco", 0, 1.5, cor("--color-mapa-foco"), "foco");
-  anel("selecao-dentro", 0, 2.5, cor("--color-mapa-separador", "#ffffff"), "selecionado");
-  anel("selecao-fora", 2.5, 2.5, cor("--color-mapa-selecao"), "selecionado");
+  }, antes);
+  const contorno = (id, largura, corLinha, estado) => mapa.addLayer({
+    id: `${fonte}-${id}`, type: "line", source: fonte,
+    layout: { "line-join": "round" },
+    paint: { "line-width": largura, "line-color": corLinha, "line-opacity": ligado(estado) },
+  }, antes);
+  if (geometria === "poligono") {
+    contorno("foco", 1.75, cor("--color-mapa-foco"), "foco");
+    contorno("selecao-fora", 5, cor("--color-mapa-selecao"), "selecionado");
+    contorno("selecao-dentro", 2, cor("--color-mapa-separador", "#ffffff"), "selecionado");
+  } else {
+    anel("foco", 0, 1.5, cor("--color-mapa-foco"), "foco");
+    anel("selecao-dentro", 0, 2.5, cor("--color-mapa-separador", "#ffffff"), "selecionado");
+    anel("selecao-fora", 2.5, 2.5, cor("--color-mapa-selecao"), "selecionado");
+  }
   let foco = null, marcado = null;
   const trocar = (atual, novo, estado) => {
     if (atual !== null) mapa.setFeatureState({ source: fonte, id: atual }, { [estado]: false });
@@ -292,9 +307,21 @@ export function atualizarUrl(valores) {
 
 // Todo link marcado com data-mapa-recorte (Ver em lista do cabeçalho e do véu de erro, filtros)
 // leva o recorte da tela: os filtros já estão no href; aqui entram ou saem os valores dados.
+// Formulário GET marcado (ano, busca) leva os mesmos valores em campos escondidos.
 export function sincronizarLinks(valores) {
   document.querySelectorAll("a[data-mapa-recorte]").forEach((a) => {
     a.href = aplicar(new URL(a.href, location.href), valores).href;
+  });
+  document.querySelectorAll("form[data-mapa-recorte]").forEach((form) => {
+    for (const [k, v] of Object.entries(valores)) {
+      let campo = form.querySelector(`input[type="hidden"][name="${k}"]`);
+      if (v === null || v === undefined || v === "") { campo?.remove(); continue; }
+      if (!campo) {
+        campo = Object.assign(document.createElement("input"), { type: "hidden", name: k });
+        form.prepend(campo);
+      }
+      campo.value = String(v);
+    }
   });
 }
 
@@ -429,8 +456,10 @@ export function painelDoMapa(moldura, { aberto = null, urlPainel, urlLista, nome
 // selecionar. Toque: 1º mostra a prévia com um botão; 2º toque, ou o botão, seleciona. Teclado:
 // foco num item do painel ([data-mapa-item]) mostra a prévia; Enter seleciona. Esc limpa a
 // seleção e devolve o foco a quem abriu. [data-mapa-limpar] equivale a Esc.
-export function interacao(mapa, { moldura, camada, previa, selecionar, limpar, marcas, selecionado }) {
+// camadas: as camadas clicáveis (ou camada, uma só); a de cima ganha.
+export function interacao(mapa, { moldura, camada, camadas = [camada], previa, selecionar, limpar, marcas, selecionado }) {
   const cartao = moldura.querySelector("[data-mapa-previa]");
+  const sob = (ponto) => mapa.queryRenderedFeatures(ponto, { layers: camadas })[0];
   let emFoco = null, comoFoco = null;
   let origem = null;
 
@@ -459,7 +488,7 @@ export function interacao(mapa, { moldura, camada, previa, selecionar, limpar, m
   mapa.on("mousemove", (e) => {
     // No toque o navegador simula um mousemove antes do clique; aqui só o clique conta.
     if (TOQUE) return;
-    const f = mapa.queryRenderedFeatures(e.point, { layers: [camada] })[0];
+    const f = sob(e.point);
     mapa.getCanvas().style.cursor = f ? "pointer" : "";
     const id = f ? f.id : null;
     if (id !== emFoco) mostrar(id, "mouse");
@@ -467,7 +496,7 @@ export function interacao(mapa, { moldura, camada, previa, selecionar, limpar, m
   mapa.getCanvas().addEventListener("mouseleave", () => { if (!TOQUE) mostrar(null); });
 
   mapa.on("click", (e) => {
-    const f = mapa.queryRenderedFeatures(e.point, { layers: [camada] })[0];
+    const f = sob(e.point);
     if (!f) { if (TOQUE) mostrar(null); return; }
     if (TOQUE && f.id !== emFoco) return mostrar(f.id, "toque");  // 1º toque: só a prévia
     abrir(f.id, mapa.getCanvas());
