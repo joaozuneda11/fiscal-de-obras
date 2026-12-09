@@ -72,19 +72,19 @@ class IndiciosTest(TestCase):
         motivos = indicios.calcular()["SI-EXEC"][0].motivos
         self.assertEqual(motivos, ("O próprio órgão informa 100,0% de execução física em 10/03/2025 (Obrasgov.br).",))
         motivos = indicios.calcular()["SI-PAGO"][0].motivos
-        self.assertEqual(motivos, ("Já foram pagos R$ 250.000,00 nas notas de empenho da obra (Portal da Transparência).",))
+        self.assertEqual(motivos, ("Já foram pagos R$\u00a0250.000,00 nas notas de empenho da obra (Portal da Transparência).",))
 
     def test_pago_parcialmente_consultado_ainda_conta_como_sinal_de_inicio(self):
         nota("SI-NADA", "2023NE000010", "100000", pago="1000")
         nota("SI-NADA", "2023NE000011", "100000")  # pagamento ainda não consultado
-        self.assertEqual(indicios.calcular()["SI-NADA"][0].motivos, ("Já foram pagos pelo menos R$ 1.000,00 nas notas de empenho da obra (Portal da Transparência).",))
+        self.assertEqual(indicios.calcular()["SI-NADA"][0].motivos, ("Já foram pagos pelo menos R$\u00a01.000,00 nas notas de empenho da obra (Portal da Transparência).",))
 
     def test_pago_a_frente_usa_o_maior_entre_previsto_e_empenhado(self):
         # PREV-VELHO: previsto R$ 100 mil, empenhado R$ 1 mi, pago R$ 500 mil. Sobre o previsto seriam 500%;
         # sobre o empenhado, 50% pago contra 40% executado: não é indício.
         self.assertNotIn("PREV-VELHO", self.codigos())
         motivos = indicios.calcular()["PARADA"][0].motivos
-        self.assertIn("Foram pagos R$ 1.000.000,00, 100,0% do valor da obra (R$ 1.000.000,00", motivos[0])
+        self.assertIn("Foram pagos R$\u00a01.000.000,00, 100,0% do valor da obra (R$\u00a01.000.000,00", motivos[0])
         self.assertIn("0,0% de execução física", motivos[1])
 
     def test_pago_a_frente_no_limite(self):

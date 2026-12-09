@@ -239,7 +239,7 @@ class TelaGastosTest(TestCase):
         self.assertIn("1,3 vezes o valor previsto", html)
         self.assertIn("É um indício, não uma conclusão", html)
         self.assertNotIn("mais caro", html)
-        self.assertIn("R$ 500,00", html)
+        self.assertIn("R$\u00a0500,00", html)
         # Selos: empenhado e pago conferíveis no Portal; previsto informado pelo órgão.
         self.assertIn("Portal da Transparência · conferível", html)
         self.assertIn("Obrasgov.br · informado pelo órgão", html)

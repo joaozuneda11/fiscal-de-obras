@@ -77,7 +77,7 @@ class TelasTest(TestCase):
     def test_detalhe_tem_link_do_pdf_com_pagina(self):
         r = self.client.get(reverse("itaipu:detalhe", args=["convenio", "1"]))
         self.assertContains(r, "https://www.itaipu.gov.br/c.pdf#page=2")
-        self.assertContains(r, "R$ 900.000,00")
+        self.assertContains(r, "R$\u00a0900.000,00")
         self.assertEqual(self.client.get(reverse("itaipu:detalhe", args=["outro", "1"])).status_code, 404)
 
     def test_detalhe_de_numero_repetido_mostra_so_a_sua_publicacao(self):
@@ -175,12 +175,12 @@ class ValorTotalTest(TestCase):
 
     def test_detalhe_e_lista_mostram_total_e_parte_da_itaipu(self):
         r = self.client.get(reverse("itaipu:detalhe", args=["convenio", "novo"]))
-        self.assertContains(r, "R$ 2.000,00")
+        self.assertContains(r, "R$\u00a02.000,00")
         self.assertContains(r, "Parte da Itaipu")
-        self.assertContains(r, "R$ 1.500,00")
+        self.assertContains(r, "R$\u00a01.500,00")
         r = self.client.get(reverse("itaipu:detalhe", args=["convenio", "sem_total"]))
         self.assertContains(r, "Sem número")
-        self.assertContains(r, "R$ 700,00")
+        self.assertContains(r, "R$\u00a0700,00")
         r = self.client.get(reverse("itaipu:lista"), {"q": "novo"})
-        self.assertContains(r, "R$ 2.000,00")
-        self.assertContains(r, "parte da Itaipu R$ 1.500,00")
+        self.assertContains(r, "R$\u00a02.000,00")
+        self.assertContains(r, "parte da Itaipu R$\u00a01.500,00")
