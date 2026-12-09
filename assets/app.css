@@ -191,6 +191,10 @@
   .fiscal-escala > span { display: grid; gap: 0.25rem; min-width: 0; color: var(--color-ink-600); font-size: var(--text-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .fiscal-escala > span::before { content: ""; height: 0.625rem; border-radius: 2px; background: var(--fiscal-faixa); box-shadow: inset 0 0 0 1px rgb(15 23 42 / 0.08); }
 
+  /* Dicas que dependem do mouse (bug 27): no toque aparece a outra versão. */
+  @media (hover: none) { .fiscal-so-mouse { display: none; } }
+  @media (hover: hover) { .fiscal-so-toque { display: none; } }
+
   /* Classes à parte do coroplético (nenhuma obra, sem valor informado), com limite visível. */
   .fiscal-amostra-area { flex: none; width: 1.125rem; height: 0.75rem; border-radius: 2px; background: var(--fiscal-faixa); box-shadow: inset 0 0 0 1px var(--color-mapa-limite-municipio); }
   .fiscal-amostra-area--sem-valor { background: repeating-linear-gradient(-45deg, var(--color-mapa-limite-municipio) 0 1.25px, transparent 1.25px 5.66px), var(--fiscal-faixa); }

@@ -161,6 +161,18 @@ class TelasTest(TestCase):
         self.assertIn("Como ler", padrao)
         self.assertIn("Como cada obra é classificada", padrao)
 
+    def test_dicas_de_mouse_tem_versao_para_toque(self):
+        # Bug 27: no celular não há mouse; cada "Passe o mouse" tem a versão de toque ao lado.
+        html = self.client.get(reverse("obras:mapa"), {"categoria": "todas"}).content.decode()
+        mouse = re.findall(r'<span class="fiscal-so-mouse">([^<]*)</span>', html)
+        toque = re.findall(r'<span class="fiscal-so-toque">([^<]*)</span>', html)
+        self.assertEqual(len(mouse), 2)
+        self.assertEqual(len(toque), 2)
+        self.assertTrue(all("Passe o mouse" in t for t in mouse))
+        self.assertFalse(any("mouse" in t or "clique" in t.lower() for t in toque))
+        sem_spans = re.sub(r'<span class="fiscal-so-mouse">[^<]*</span>', "", html)
+        self.assertNotIn("Passe o mouse", sem_spans)
+
     def test_htmx_troca_o_painel_padrao_e_o_rodape_por_oob(self):
         r = self.client.get(reverse("obras:mapa"), {"categoria": "todas"}, headers={"HX-Request": "true"})
         html = r.content.decode()

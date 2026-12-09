@@ -16,7 +16,7 @@
         <span class="sr-only"> ({% for p in m.partes %}{{ p.rotulo }}: {{ p.n|intcomma }}{% if not forloop.last %}, {% endif %}{% endfor %})</span>
       </a>
     </li>{% endfor %}</ol>
-    <p class="mt-2 text-xs text-ink-500">Contados pela sede da obra; a que passa por mais de um município conta só na sede. Passe o mouse para achar o município no mapa; clique para abrir o painel dele.</p>
+    <p class="mt-2 text-xs text-ink-500">Contados pela sede da obra; a que passa por mais de um município conta só na sede. <span class="fiscal-so-mouse">Passe o mouse para achar o município no mapa; clique para abrir o painel dele.</span><span class="fiscal-so-toque">Toque num município da lista para abrir o painel dele.</span></p>
   </div>
   {% endif %}
   <form method="get" data-mapa-busca>

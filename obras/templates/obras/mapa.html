@@ -7,7 +7,7 @@
 {% endblock %}
 {% block eyebrow %}<p class="text-xs font-semibold tracking-wider text-ink-500 uppercase">Obras federais no Paraná</p>{% endblock %}
 {% block page_title %}Onde há obras paradas ou atrasadas{% endblock %}
-{% block subtitle %}<p class="text-ink-600">Obras com recurso federal no estado, do cadastro oficial Obrasgov.br. Passe o mouse sobre um município para ver os números; clique para abrir o painel dele.</p>{% endblock %}
+{% block subtitle %}<p class="text-ink-600">Obras com recurso federal no estado, do cadastro oficial Obrasgov.br. <span class="fiscal-so-mouse">Passe o mouse sobre um município para ver os números; clique para abrir o painel dele.</span><span class="fiscal-so-toque">Toque num município para ver os números; toque de novo para abrir o painel dele.</span></p>{% endblock %}
 {% block actions %}
 <c-mapa.apresentacao />
 {% include "obras/_botao_ver_lista.html" %}
